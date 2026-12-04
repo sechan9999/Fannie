@@ -62,6 +62,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("reconstruct")
     r.add_argument("lender")
     sub.add_parser("metrics")
+    x = sub.add_parser("export-static", help="build a serverless copy of the app (GitHub Pages)")
+    x.add_argument("--out", type=Path, default=Path("site"))
     a = ap.parse_args(argv)
 
     if a.cmd == "init":
@@ -71,6 +73,10 @@ def main(argv=None) -> int:
               f"missed_risk={t['missed_risk']}/{t['true_risk']} routed_to_human={t['routed_to_human']} false_gap={t['false_gap']}")
         print(f"determinations={m['determinations']} reconstructable={m['reconstructable']}/{m['determinations']} "
               f"failures={m['not_reconstructable']}")
+        return 0
+    if a.cmd == "export-static":
+        from .static_export import export
+        print(json.dumps(export(a.data, a.out)), f"-> {a.out / 'index.html'}")
         return 0
     if a.cmd == "serve":
         from .server import serve

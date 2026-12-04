@@ -34,6 +34,14 @@ jobs:
       - name: Build ModelSwap report (fresh run, no cache)
         working-directory: ModelSwap
         run: python -m mswap eval --cache "" --out ../_site/modelswap
+      - name: Test AIDisclosure
+        working-directory: AIDisclosure
+        run: python -m pytest -q
+      - name: Build AIDisclosure static demo (synthetic lenders, truth labels excluded)
+        working-directory: AIDisclosure
+        run: |
+          python -m aidr --data "$RUNNER_TEMP/aidr-data" init
+          python -m aidr --data "$RUNNER_TEMP/aidr-data" export-static --out ../_site/aidisclosure
       - name: Assemble site
         run: |
           cp pages/index.html _site/index.html

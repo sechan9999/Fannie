@@ -94,3 +94,25 @@ def test_quote_verification_prevents_missed_risk(tmp_path):
     verified = init(tmp_path / "v", 10, 7, 0, trust_llm=False)["agent_vs_truth"]
     assert trust["missed_risk"] > 0
     assert verified["missed_risk"] == 0 and verified["false_gap"] == 0
+
+
+def test_static_export_matches_server_and_hides_truth(tmp_path):
+    from aidr.static_export import export, snapshot
+    data = tmp_path / "data"
+    init(data, 6, 5, 4, False)
+    log = AuditLog(data / "audit")
+    snap = snapshot(log)
+    assert snap["chain"]["ok"] and snap["events"] == log.events()
+    for l, info in snap["lenders"].items():
+        st = lender_state(log, l)
+        retained = not info["missing"]
+        assert retained == st["mode"]["retain_llm_records"]
+        assert info["replay_ok"] is (True if retained else None)
+        if st["determination"]:
+            assert reconstruct(log, l)["reconstructable"] == retained
+    res = export(data, tmp_path / "site")
+    html = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+    assert res["chain_ok"] and 'id="snapshot"' in html and "static-api" not in html.split("<script")[0]
+    assert html.index('id="snapshot"') < html.index('"use strict";\nconst $')
+    assert not (tmp_path / "site" / "truth.json").exists()
+    assert "truth.json" not in html and '"expected"' not in html   # synthetic labels never shipped

@@ -123,6 +123,54 @@ python -m sgfl site --out site
 python -m pytest -q
 ```
 
+## Synthetic data (n=3,000, seed=7)
+
+With the `python -m sgfl run` defaults the generator makes **3,000 loan files**. Each has two pages (one paystub and one verification of employment), so **6,000 pages** in all. There are 400 employers (`Employer001`–`Employer400`), and application dates run from 2026-11-01 to 11-30. The figures below are counted directly from `generate(3000, 7)` in `sgfl/synth.py`.
+
+**Categorical variables**
+
+| Variable | Distribution | How it is generated |
+|---|---|---|
+| `group` (abstract stand-in for a protected class) | A 1,479 (49.3%) · B 954 (31.8%) · C 567 (18.9%) | drawn 50/30/20 |
+| `geo` | urban 2,051 (68.4%) · rural 949 (31.6%) | rural probability A 20% · B 35% · C 60% |
+| `income_band` | low 611 (20.4%) · moderate 1,679 (56.0%) · high 710 (23.7%) | base salary < $50k / < $90k / above |
+| `pay_frequency` | weekly 25.4% · biweekly 24.2% · semimonthly 25.5% · monthly 24.9% | uniform |
+| paystub `layout` | A 1,863 (62.1%) · B 1,137 (37.9%) | layout B probability: 70% with variable pay, 20% without |
+| document `quality` | digital 2,097 (69.9%) · scan 903 (30.1%) | scan probability: rural 60%, urban 15% |
+| has variable pay (overtime/bonus) | 1,039 (34.6%) | probability A 25% · B 50% · C 30% |
+
+**Numeric variables**
+
+| Variable | Mean | SD | Min | 25% | Median | 75% | Max |
+|---|---|---|---|---|---|---|---|
+| Base salary ($/yr) | 73,723 | 29,731 | 19,100 | 52,800 | 67,900 | 88,275 | 295,400 |
+| Credit score | 711.3 | 51.7 | 620 | 668 | 712 | 755 | 800 |
+| Reserves (months) | 6.0 | 3.5 | 0.0 | 3.0 | 6.0 | 8.9 | 12.0 |
+| Monthly obligations ($) | 2,219 | 1,122 | 384 | 1,422 | 1,999 | 2,709 | 8,426 |
+| Paystub age (application − pay date, days) | 16.9 | 11.7 | 1 | 8 | 16 | 23 | 60 |
+| Tenure (months) | 90.5 | 51.1 | 6 | 45 | 89 | 134 | 180 |
+| YTD variable pay ($, the 1,039 loans > 0) | 7,842 | 4,941 | 558 | 4,350 | 6,655 | 9,903 | 46,771 |
+| Prior-year variable pay ($, 933 loans > 0) | 10,383 | 6,040 | 971 | 6,111 | 8,880 | 13,665 | 45,139 |
+| Two-years-prior variable pay ($, 778 loans > 0) | 10,746 | 6,271 | 1,352 | 6,110 | 9,442 | 13,880 | 46,046 |
+| Gold qualifying monthly income ($) | 6,386 | — | 1,633 | 4,581 | 5,858 | 7,690 | 26,377 |
+| Gold DTI | 0.348 | — | 0.177 | 0.264 | 0.345 | 0.433 | 0.546 |
+
+- Base salary is lognormal by group (μ = A 11.25 · B 11.05 · C 10.95, σ = 0.35), rounded to $100.
+- Planted exceptions: 230 paystubs older than 30 days (7.7%) and 385 borrowers with under 24 months' tenure (12.8%). These are the rule-based REFER reasons.
+- Credit score (620–800) and reserves (0–12 months) are uniform; monthly obligations are roughly monthly income × U(0.18, 0.52).
+
+**Differences by group (deliberate correlations)**
+
+| Group | Loans | Rural | Scanned | Layout B | Variable pay | Median base salary |
+|---|---|---|---|---|---|---|
+| A | 1,479 | 19.3% | 25.0% | 34.1% | 24.5% | $76,800 |
+| B | 954 | 34.4% | 31.6% | 46.0% | 52.1% | $63,700 |
+| C | 567 | 59.3% | 40.9% | 34.2% | 31.6% | $55,900 |
+
+Group B has more variable pay and layout-B paystubs; group C has more rural and scanned files. This is designed so the fairness gate can catch extraction errors that follow these traits and so land differently by group.
+
+**Gold outcome distribution** (rules applied to true values): ELIGIBLE 1,548 (51.6%) · INELIGIBLE 873 (29.1%) · REFER 579 (19.3%; EMP-001 tenure under 24 months 349, DOC-001 stale paystub 230).
+
 ## Results (n=3000, seed=7, synthetic data)
 
 | Run | Gate | Agreement with gold | Silent errors (B / C) | Wrongful denials (B) | REFER rural vs urban | AIR drop rural / B / C |

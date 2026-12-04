@@ -91,6 +91,12 @@ python -m pytest -q
 
 `init` resets `data/` and reviews disclosures from 10 synthetic lenders. Seven are decided by a simulated reviewer (to demonstrate the metrics); the other three can be decided by hand in the app. The app opens at http://127.0.0.1:8790. Baseline for comparison: `python -m aidr --data data_trust init --trust-llm` (quote check off).
 
+Real model: `python -m aidr init --model oai:<model>` reviews the synthetic disclosures, and `python -m aidr review LND99 disclosure.txt --model oai:<model>` reviews one document of your own and adds it to the audit log. Environment: `AIDR_BASE_URL`, `AIDR_API_KEY`, `AIDR_MODEL_VERSION` (pin it: the audit log records it). The document needs a `Submitted: YYYY-MM-DD` line and `## System N: <name>` sections.
+
+Quote verification tolerates how real disclosures are written: any case, bold labels (`**Vendor:**`) and bullets, `-` instead of `:`, extra spaces, and values that continue onto the next line. A quote that is not that field's line, or a value that differs from the source line (a model smoothing the answer), is still UNSUPPORTED. The stored quote is the source text, not the model's copy, and highlighting searches only inside that system's section. The vague-wording check covers every field a criterion rests on (for example Purpose in AI-01).
+
+In the static GitHub Pages build, the reconstruction step "rule evaluation replays" shows the result of the Python rule engine run when the page was published; the browser does not re-run the rules. A true replay is `python -m aidr reconstruct <lender>`.
+
 ## Results (seed=7, 10 lenders, 312 findings, synthetic data)
 
 | Metric | Quote check on | Quote check off (`--trust-llm`) |

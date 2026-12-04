@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from .audit import AuditLog
-from .checks import SimulatedExtractor
+from .checks import LLMAdapter, SimulatedExtractor
 from .metrics import compute, lenders
 from .review import lender_state, reconstruct, record_determination, record_review
 from .synth import generate
@@ -17,13 +17,17 @@ from .synth import generate
 NO_RETENTION = {"LND04", "LND08"}
 
 
-def init(data: Path, n: int, seed: int, simulate_reviewer: int, trust_llm: bool) -> dict:
+def make_extractor(spec: str, seed: int):
+    return SimulatedExtractor(seed=seed + 4) if spec == "sim" else LLMAdapter.from_spec(spec)
+
+
+def init(data: Path, n: int, seed: int, simulate_reviewer: int, trust_llm: bool, model: str = "sim") -> dict:
     if data.exists():
         shutil.rmtree(data)
     (data / "disclosures").mkdir(parents=True)
     docs, truth = generate(n, seed)
     (data / "truth.json").write_text(json.dumps(truth, indent=1), encoding="utf-8")
-    log, ex = AuditLog(data / "audit"), SimulatedExtractor(seed=seed + 4)
+    log, ex = AuditLog(data / "audit"), make_extractor(model, seed)
     for d in docs:
         (data / "disclosures" / f"{d['lender']}.txt").write_text(d["text"], encoding="utf-8")
         from .review import run_review
@@ -56,6 +60,12 @@ def main(argv=None) -> int:
     i.add_argument("--seed", type=int, default=7)
     i.add_argument("--simulate-reviewer", type=int, default=7, help="lenders to decide with a simulated reviewer")
     i.add_argument("--trust-llm", action="store_true", help="skip quote verification (baseline comparison)")
+    i.add_argument("--model", default="sim", help="sim | oai:<model> (env AIDR_BASE_URL, AIDR_API_KEY, AIDR_MODEL_VERSION)")
+    v = sub.add_parser("review", help="review one disclosure file with a model and append it to the audit log")
+    v.add_argument("lender")
+    v.add_argument("path", type=Path)
+    v.add_argument("--model", default="sim")
+    v.add_argument("--no-retain", action="store_true", help="do not keep prompts/outputs (replay will fail)")
     s = sub.add_parser("serve")
     s.add_argument("--port", type=int, default=8790)
     sub.add_parser("verify")
@@ -67,7 +77,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     if a.cmd == "init":
-        m = init(a.data, a.n, a.seed, a.simulate_reviewer, a.trust_llm)
+        m = init(a.data, a.n, a.seed, a.simulate_reviewer, a.trust_llm, a.model)
         t = m["agent_vs_truth"]
         print(f"lenders={m['lenders']} findings={t['n']} exact={t['exact_rate']:.1%} "
               f"missed_risk={t['missed_risk']}/{t['true_risk']} routed_to_human={t['routed_to_human']} false_gap={t['false_gap']}")
@@ -83,6 +93,12 @@ def main(argv=None) -> int:
         serve(a.data, a.port)
         return 0
     log = AuditLog(a.data / "audit")
+    if a.cmd == "review":
+        from .review import run_review
+        findings = run_review(log, a.lender, a.path.read_text(encoding="utf-8"), make_extractor(a.model, 7),
+                              retain=not a.no_retain)
+        print(json.dumps({s: sum(f["status"] == s for f in findings) for s in ("PASS", "GAP", "REVIEW", "N/A")}))
+        return 0
     if a.cmd == "verify":
         res = log.verify_chain()
         print(json.dumps(res))

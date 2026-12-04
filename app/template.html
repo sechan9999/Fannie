@@ -121,8 +121,9 @@ $("tabs").innerHTML = D.configs.map(c => `<button data-k="${c.key}">${esc(c.labe
 $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { cur = b.dataset.k; renderAll(); });
 
 function renderCmp() {
-  const cols = [["Gate", o => `<span class="chip ${o.passed ? "PASS" : "FAIL"}">${o.passed ? "PASS" : "FAIL"}</span> ${o.gate_failures ? o.gate_failures + " failures" : ""}`],
-    ["Agreement with gold", o => pct(o.agreement)], ["Refer (manual review)", o => pct(o.refer_rate)],
+  const cols = [["Gate", o => `<span class="chip ${o.passed ? "PASS" : "FAIL"}">${o.passed ? "PASS" : "FAIL"}</span> ${o.gate_failures ? `${o.safety_failures} safety · ${o.equity_failures} equity` : ""}`],
+    ["Decision accuracy (auto-decided)", o => `<span class="${o.decision_accuracy < D.configs[0].report.policy.min_decision_accuracy ? "hot" : ""}">${pct(o.decision_accuracy)}</span>`],
+    ["Auto-decided", o => pct(o.auto_decision_rate)], ["Refer (manual review)", o => pct(o.refer_rate)],
     ["Silent income error", o => pct(o.silent_error_rate)], ["Wrongful denial", o => pct(o.wrongful_denial_rate)],
     ["Max AIR drop", o => `<span class="${o.max_air_drop > D.configs[0].report.policy.max_air_drop ? "hot" : ""}">${o.max_air_drop >= 0 ? "+" : ""}${o.max_air_drop.toFixed(3)}</span>`]];
   $("cmp").innerHTML = `<tr><th>Pipeline</th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>` +
@@ -134,7 +135,7 @@ function renderSel() {
   const c = CFG[cur], o = c.overall, r = c.report;
   $("tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === cur));
   $("selTitle").textContent = c.label;
-  $("kpis").innerHTML = [[o.passed ? "PASS" : "FAIL", "release gate"], [pct(o.agreement), "agreement with gold"],
+  $("kpis").innerHTML = [[o.passed ? "PASS" : "FAIL", "release gate"], [pct(o.decision_accuracy), "decision accuracy (auto-decided)"], [pct(o.auto_decision_rate), "auto-decided"],
     [pct(o.refer_rate), "sent to manual review"], [pct(o.silent_error_rate), "silent income errors"],
     [pct(o.wrongful_denial_rate), "wrongful denials"]]
     .map(([b, s]) => `<div class="kpi"><b class="${b === "FAIL" ? "hot" : ""}">${b}</b><span>${s}</span></div>`).join("");
@@ -149,18 +150,18 @@ function renderSel() {
           <span class="${v.air_drop > lim ? "hot" : ""}">${v.air_pipeline.toFixed(3)}</span></div></div>`).join("");
   }).join("");
   $("fails").innerHTML = r.gate_failures.length
-    ? r.gate_failures.map(f => `<div><span class="chip FAIL">FAIL</span> <code>${esc(f.attribute)}=${esc(f.group)}</code> ${esc(f.check)} <span class="muted">(${esc(f.metric)} = ${f.value})</span></div>`).join("")
+    ? r.gate_failures.map(f => `<div><span class="chip FAIL">${esc(f.kind)}</span> <code>${esc(f.attribute)}=${esc(f.group)}</code> ${esc(f.check)} <span class="muted">(${esc(f.metric)} = ${f.value})</span></div>`).join("")
     : `<span class="chip PASS">No failures</span>`;
   $("drivers").innerHTML = `<table><tr><th>Stratum</th><th>n</th><th>Provenance refer</th><th>Silent error</th></tr>` +
     Object.entries(r.drivers_by_group).map(([k, v]) => `<tr><td>${esc(k.replaceAll("|", " · "))}</td><td>${v.n}</td>
       <td>${pct(v.prov_refer_rate)}</td><td class="${v.silent_error_rate > 0.02 ? "hot" : ""}">${pct(v.silent_error_rate)}</td></tr>`).join("") + "</table>";
   $("attrs").innerHTML = Object.entries(r.attributes).map(([a, blk]) => `<h3>${esc(a)} <span style="text-transform:none">(reference: ${esc(blk.reference_group)})</span></h3>
     <div class="card" style="padding:0;overflow:auto"><table><tr><th>Group</th><th>n</th><th>Gold eligible</th><th>Pipeline eligible (95% CI)</th>
-    <th>AIR gold</th><th>AIR pipeline</th><th>AIR drop</th><th>Refer</th><th>p (refer vs ref)</th><th>Agreement</th><th>Wrongful denial</th><th>Silent error</th></tr>` +
+    <th>AIR gold</th><th>AIR pipeline</th><th>AIR drop</th><th>Refer</th><th>p (refer vs ref)</th><th>Decision accuracy</th><th>Agreement</th><th>Wrongful denial</th><th>Silent error</th></tr>` +
     Object.entries(blk.groups).map(([g, v]) => `<tr><td><b>${esc(g)}</b></td><td>${v.n}</td><td>${pct(v.gold_eligible_rate)}</td>
       <td>${pct(v.pipe_eligible_rate)} <span class="muted">(${pct(v.pipe_eligible_ci95[0])}-${pct(v.pipe_eligible_ci95[1])})</span></td>
       <td>${v.air_gold.toFixed(3)}</td><td>${v.air_pipeline.toFixed(3)}</td><td class="${v.air_drop > lim ? "hot" : ""}">${v.air_drop >= 0 ? "+" : ""}${v.air_drop.toFixed(3)}</td>
-      <td>${pct(v.refer_rate)}</td><td>${v.refer_p_vs_ref.toPrecision(2)}</td><td class="${v.agreement < r.policy.min_agreement ? "hot" : ""}">${pct(v.agreement)}</td>
+      <td>${pct(v.refer_rate)}</td><td>${v.refer_p_vs_ref.toPrecision(2)}</td><td class="${v.decision_accuracy < r.policy.min_decision_accuracy ? "hot" : ""}">${pct(v.decision_accuracy)}</td><td>${pct(v.agreement)}</td>
       <td>${pct(v.wrongful_denial_rate)}</td><td>${pct(v.silent_income_error_rate)}</td></tr>`).join("") + "</table></div>").join("");
 }
 

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import random
 import re
-from typing import Optional
+from typing import Callable, Optional
 
+from .llmjson import OpenAICompatibleClient, find_quote, parse_json_reply
 from .models import CONFIRMED, ESTIMATED, UNSUPPORTED, Fact, Loan, Page
 
 PATTERNS: dict[str, tuple[str, str]] = {
@@ -72,6 +73,72 @@ class SimulatedLLMExtractor:
         return prop
 
 
+PROMPT = """Extract these fields from the {doc_type} page below: {fields}.
+Return JSON only: {{"<field>": {{"value": <number, string or null>, "quote": "<the exact line copied from the page>"}}, ...}}
+Use null for a field that is not on this page. Copy the quote verbatim; do not compute or infer.
+
+[doc_id={doc_id}]
+{text}"""
+
+
+def _line_at(text: str, pos: int) -> str:
+    s, e = text.rfind("\n", 0, pos) + 1, text.find("\n", pos)
+    return text[s:e if e >= 0 else len(text)]
+
+
+class LiveLLMExtractor:
+    """Any `complete(prompt) -> str` model, one call per page for every field that document type carries.
+    The quote is located in the page by code; a quote that appears more than once is bound to the
+    occurrence on this field's labeled line, or left uncited (-> ESTIMATED) if that cannot be decided."""
+
+    def __init__(self, complete: Callable[[str], str], label: str = "llm"):
+        self.complete, self.label, self.calls = complete, label, 0
+        self._page_cache: dict[str, dict] = {}
+
+    def _read_page(self, page: Page) -> dict:
+        if page.doc_id not in self._page_cache:
+            names = [n for n, (d, _) in PATTERNS.items() if d == page.doc_type]
+            self.calls += 1
+            try:
+                data = parse_json_reply(self.complete(PROMPT.format(
+                    doc_type=page.doc_type, fields=", ".join(names), doc_id=page.doc_id, text=page.text)))
+            except Exception:  # network or adapter failure: every field on the page stays unverified
+                data = None
+            self._page_cache[page.doc_id] = data if isinstance(data, dict) else {}
+        return self._page_cache[page.doc_id]
+
+    def propose(self, name: str, page: Page) -> Optional[dict]:
+        item = self._read_page(page).get(name)
+        if isinstance(item, (int, float, str)):
+            item = {"value": item, "quote": None}
+        if not isinstance(item, dict) or item.get("value") in (None, ""):
+            return None
+        value = item["value"]
+        if name in MONEY_FIELDS and isinstance(value, str):
+            try:
+                value = parse(name, value)
+            except ValueError:
+                pass
+        prop = {"value": value, "doc_id": page.doc_id, "page": page.page, "start": None, "end": None, "quote": None}
+        spans = find_quote(page.text, item.get("quote") if isinstance(item.get("quote"), str) else None)
+        if len(spans) > 1:
+            pat = PATTERNS[name][1]
+            spans = [s for s in spans if re.search(pat, _line_at(page.text, s[0]))]
+            spans = spans if len(spans) == 1 else []
+        if spans:
+            s, e = spans[0]
+            prop.update(start=s, end=e, quote=page.text[s:e])
+        return prop
+
+
+def live_extractor(spec: str) -> LiveLLMExtractor:
+    """`oai:<model>` with env FRAUDLENS_BASE_URL, FRAUDLENS_API_KEY, FRAUDLENS_MODEL_VERSION."""
+    if not spec.startswith("oai:"):
+        raise ValueError(f"unknown model spec {spec!r} (use sim or oai:<model>)")
+    client = OpenAICompatibleClient(spec[4:], env_prefix="FRAUDLENS")
+    return LiveLLMExtractor(client.complete, f"{client.model_id}@{client.version}")
+
+
 def verify(name: str, prop: dict, pages: dict[str, Page]) -> tuple[str, str]:
     if prop.get("quote") is None:
         return ESTIMATED, "no citation returned; value unverified"
@@ -104,7 +171,7 @@ def extract_loan(loan: Loan, extractor: SimulatedLLMExtractor) -> None:
         loan.facts[name] = Fact(loan.loan_id, name, loan.system[name], CONFIRMED, {"system": system})
 
 
-def extract_all(loans: list[Loan], seed: int = 11) -> None:
-    ex = SimulatedLLMExtractor(seed)
+def extract_all(loans: list[Loan], seed: int = 11, extractor=None) -> None:
+    ex = extractor or SimulatedLLMExtractor(seed)
     for loan in loans:
         extract_loan(loan, ex)

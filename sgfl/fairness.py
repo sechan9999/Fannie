@@ -12,8 +12,13 @@ POLICY = {
     "max_air_drop": 0.05,             # pipeline AIR may not fall more than this below gold AIR
     "max_wrongful_denial_gap": 0.02,  # gold ELIGIBLE -> pipeline INELIGIBLE, gap vs best group
     "max_refer_gap": 0.05,            # extra manual-review burden vs best group
-    "min_agreement": 0.95,            # pipeline outcome == gold outcome
+    "min_decision_accuracy": 0.995,   # of loans the pipeline decided itself (not REFER), share matching gold
 }
+# Which failures are safety regressions (a wrong automatic decision) and which are equity / throughput
+# regressions (more manual review, or AI-added disparity). Agreement (REFER counted as a miss) is
+# reported but not gated: it mixes a safe hold with a wrong decision.
+CHECK_KIND = {"decision_accuracy": "safety", "wrongful_denial_gap": "safety",
+              "air_drop": "equity", "refer_gap": "equity"}
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -44,6 +49,8 @@ class GroupStats:
     pipe_elig: int = 0
     pipe_refer: int = 0
     agree: int = 0
+    decided: int = 0              # pipeline outcome is not REFER
+    decided_correct: int = 0
     gold_elig_base: int = 0       # denominator for wrongful denial
     wrongful_denial: int = 0
     wrongful_approval: int = 0
@@ -67,6 +74,9 @@ def evaluate(rows: list[dict], attrs: list[str], policy: dict = POLICY) -> dict:
             s.pipe_elig += p == "ELIGIBLE"
             s.pipe_refer += p == "REFER"
             s.agree += g == p
+            if p != "REFER":
+                s.decided += 1
+                s.decided_correct += g == p
             if g == "ELIGIBLE":
                 s.gold_elig_base += 1
                 s.wrongful_denial += p == "INELIGIBLE"
@@ -99,6 +109,8 @@ def evaluate(rows: list[dict], attrs: list[str], policy: dict = POLICY) -> dict:
                 "refer_rate": s.rate("pipe_refer"),
                 "refer_p_vs_ref": two_prop_p(s.pipe_refer, s.n, R.pipe_refer, R.n),
                 "agreement": s.rate("agree"),
+                "auto_decision_rate": s.rate("decided"),
+                "decision_accuracy": s.rate("decided_correct", "decided") if s.decided else 1.0,
                 "wrongful_denial_rate": s.rate("wrongful_denial", "gold_elig_base"),
                 "wrongful_approval_rate": s.rate("wrongful_approval"),
                 "silent_income_error_rate": s.rate("silent_error"),
@@ -109,13 +121,17 @@ def evaluate(rows: list[dict], attrs: list[str], policy: dict = POLICY) -> dict:
                 ("wrongful_denial_gap", "wrongful_denial_rate",
                  row["wrongful_denial_rate"] - min_wd > policy["max_wrongful_denial_gap"]),
                 ("refer_gap", "refer_rate", row["refer_rate"] - min_ref > policy["max_refer_gap"]),
-                ("agreement", "agreement", row["agreement"] < policy["min_agreement"]),
+                ("decision_accuracy", "decision_accuracy",
+                 row["decision_accuracy"] < policy["min_decision_accuracy"]),
             ]
             for check, metric, failed in checks:
                 if failed:
                     report["gate_failures"].append({"attribute": attr, "group": name, "check": check,
-                                                    "metric": metric, "value": round(row[metric], 4)})
+                                                    "kind": CHECK_KIND[check], "metric": metric,
+                                                    "value": round(row[metric], 4)})
         report["attributes"][attr] = {"reference_group": ref_group, "groups": table}
+    kinds = [f["kind"] for f in report["gate_failures"]]
+    report["failures_by_kind"] = {k: kinds.count(k) for k in ("safety", "equity")}
     report["passed"] = not report["gate_failures"]
     return report
 

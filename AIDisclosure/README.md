@@ -94,6 +94,12 @@ python -m pytest -q
 
 `init`은 `data/`를 초기화하고 합성 대출 기관 10곳의 공개 문서를 검토한다. 7곳은 시뮬레이션 검토자가 판정한다(지표 시연용). 나머지 3곳은 앱에서 직접 판정할 수 있다. 앱은 http://127.0.0.1:8790 에서 열린다. 비교 기준선: `python -m aidr --data data_trust init --trust-llm` (인용 검증 끔).
 
+실제 모델: `python -m aidr init --model oai:<model>`로 합성 공개 문서를, `python -m aidr review LND99 disclosure.txt --model oai:<model>`로 직접 가진 문서 한 건을 검토해 감사 기록에 더한다. 환경 변수는 `AIDR_BASE_URL`, `AIDR_API_KEY`, `AIDR_MODEL_VERSION`(감사 기록에 남으므로 고정 버전 권장). 문서에는 `Submitted: YYYY-MM-DD` 줄과 `## System N: <이름>` 구획이 있어야 한다.
+
+인용 검증은 실제 문서의 표기 차이를 허용한다: 대소문자, 굵게(`**Vendor:**`)·글머리표, `:` 대신 `-`, 여러 칸 공백, 다음 줄로 이어지는 값. 그래도 인용이 그 필드의 줄이 아니거나 값이 원문 줄과 다르면(모델이 답을 다듬은 경우) UNSUPPORTED다. 저장되는 인용은 모델이 쓴 글이 아니라 원문이며, 화면 강조는 그 시스템 구획 안에서만 찾는다. 모호한 표현 검사는 기준이 기대는 모든 필드에 적용한다(예: AI-01의 Purpose).
+
+GitHub Pages 정적 판에서 재구성의 '규칙 재실행' 단계는 페이지를 만들 때 Python 규칙 엔진이 실행한 결과를 보여 준다. 브라우저에서 규칙을 다시 돌리지는 않는다. 실제 재실행은 `python -m aidr reconstruct <기관>`이 한다.
+
 ## 결과 (seed=7, 대출 기관 10곳, 점검 312건, 합성 데이터)
 
 | 지표 | 인용 검증 켬 | 인용 검증 끔 (`--trust-llm`) |

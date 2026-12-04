@@ -39,6 +39,7 @@ class SimModel:
         if profile not in PROFILES:
             raise ValueError(f"unknown sim profile {profile!r}; choose from {sorted(PROFILES)}")
         self.p, self.model_id, self.version = PROFILES[profile], f"sim:{profile}", "1.0"
+        self.params = {"temperature": 0}
 
     def complete(self, prompt: str) -> Completion:
         p = self.p
@@ -77,7 +78,9 @@ class SimModel:
 
 class OpenAICompatible:
     """Any /chat/completions endpoint (hosted vendors, gateways, vLLM, Ollama).
-    Spec: oai:<model>  with env MSWAP_BASE_URL, MSWAP_API_KEY, optional MSWAP_PRICE_IN/OUT per 1k tokens."""
+    Spec: oai:<model>  with env MSWAP_BASE_URL, MSWAP_API_KEY, optional MSWAP_PRICE_IN/OUT per 1k tokens,
+    MSWAP_PARAMS (JSON generation parameters, default {"temperature": 0}) and MSWAP_MODEL_VERSION.
+    Leave MSWAP_MODEL_VERSION unset and results are not cached (see Cache)."""
 
     def __init__(self, model: str):
         self.model_id, self.version = f"oai:{model}", os.environ.get("MSWAP_MODEL_VERSION", "unpinned")
@@ -85,11 +88,13 @@ class OpenAICompatible:
         self.base = os.environ.get("MSWAP_BASE_URL", "").rstrip("/")
         self.key = os.environ.get("MSWAP_API_KEY", "")
         self.price = (float(os.environ.get("MSWAP_PRICE_IN", 0)), float(os.environ.get("MSWAP_PRICE_OUT", 0)))
+        self.params = {"temperature": 0, **json.loads(os.environ.get("MSWAP_PARAMS", "{}"))}
+        self.served_model = None
         if not self.base:
             raise ValueError("set MSWAP_BASE_URL for oai: models")
 
     def complete(self, prompt: str) -> Completion:
-        body = json.dumps({"model": self.model, "temperature": 0,
+        body = json.dumps({"model": self.model, **self.params,
                            "messages": [{"role": "user", "content": prompt}]}).encode()
         req = urllib.request.Request(f"{self.base}/chat/completions", body,
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
@@ -97,6 +102,7 @@ class OpenAICompatible:
         with urllib.request.urlopen(req, timeout=120) as resp:
             data = json.loads(resp.read())
         lat = (time.perf_counter() - t0) * 1000
+        self.served_model = data.get("model", self.served_model)
         u = data.get("usage", {})
         ti, to = u.get("prompt_tokens", len(prompt) // 4), u.get("completion_tokens", 0)
         return Completion(data["choices"][0]["message"]["content"] or "", lat, ti, to,

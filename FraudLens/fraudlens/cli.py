@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .detect import build_cases, draft_narrative
 from .evaluate import case_truth, grounding, queue_metrics, ranking_metrics, score_decisions
-from .extract import extract_all
+from .extract import extract_all, live_extractor
 from .synth import generate
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "app" / "template.html"
@@ -24,10 +24,11 @@ def fact_json(f) -> dict:
 REVIEW_THRESHOLD = 4.0   # set on synthetic data; recalibrate from investigator decisions
 
 
-def build(out: Path, seed: int, n_background: int, review_threshold: float = REVIEW_THRESHOLD) -> dict:
+def build(out: Path, seed: int, n_background: int, review_threshold: float = REVIEW_THRESHOLD,
+          model: str = "sim") -> dict:
     out.mkdir(parents=True, exist_ok=True)
     loans = generate(seed, n_background)
-    extract_all(loans, seed + 4)
+    extract_all(loans, seed + 4, None if model == "sim" else live_extractor(model))
     cases = build_cases(loans)
     truth = case_truth(cases, loans)
     metrics = {"grounding": grounding(loans), "ranking": ranking_metrics(cases, truth, loans),
@@ -71,13 +72,15 @@ def main(argv=None) -> int:
     b.add_argument("--n", type=int, default=1400, help="background loans (rings and look-alikes are added)")
     b.add_argument("--review-threshold", type=float, default=REVIEW_THRESHOLD,
                    help="cases scoring below this go to monitoring instead of the review queue")
+    b.add_argument("--model", default="sim",
+                   help="sim | oai:<model> (env FRAUDLENS_BASE_URL, FRAUDLENS_API_KEY, FRAUDLENS_MODEL_VERSION)")
     s = sub.add_parser("score", help="score investigator decisions exported from the app")
     s.add_argument("decisions", type=Path)
     s.add_argument("--truth", type=Path, default=Path("out/truth.json"))
     a = ap.parse_args(argv)
 
     if a.cmd == "build":
-        m = build(a.out, a.seed, a.n, a.review_threshold)
+        m = build(a.out, a.seed, a.n, a.review_threshold, a.model)
         g, r = m["grounding"], m["ranking"]
         print(f"loans={m['loans']} cases={r['cases']} rings={r['rings']} "
               f"ungrounded={g['all']['ungrounded_rate']:.1%} (scan {g['scan']['ungrounded_rate']:.1%}, "

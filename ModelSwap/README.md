@@ -74,7 +74,9 @@ $env:MSWAP_BASE_URL="https://<endpoint>/v1"; $env:MSWAP_API_KEY="<key>"
 python -m mswap eval --incumbent oai:<current-model> --challengers oai:<new-model>
 ```
 
-응답은 `(모델, 버전, 프롬프트 해시)`로 `.cache/`에 저장되어 재실행 비용이 0이다. 실패한 호출은 버리지 않고 형식 실패로 채점한다.
+응답은 `(모델, 버전, 프롬프트 + 생성 매개변수 해시)`로 `.cache/`에 저장되어 재실행 비용이 0이다. `MSWAP_PARAMS`(JSON, 기본 `{"temperature": 0}`)를 바꾸면 새 결과로 취급한다. `MSWAP_MODEL_VERSION`이 없으면(unpinned) 업체가 같은 이름으로 모델을 바꿔도 알 수 없으므로 **캐시하지 않고** 경고를 낸다. 실패한 호출은 버리지 않고 형식 실패로 채점한다. 응답 해석은 다른 앱의 추출기와 같은 파서(`mswap/llmjson.py`)를 써서, 형식 기준이 실제 파이프라인이 받아들이는 것을 잰다.
+
+종료 코드: 모든 도전 모델이 HOLD면 1, 하나라도 SWAP이면 0. `--fail-on-hold`를 주면 HOLD가 하나라도 있으면 1이다. CI에서 교체를 막는 데 쓴다.
 
 ## 결과 (모의 모델, golden v1 `cd70964c3932`, 240문항)
 

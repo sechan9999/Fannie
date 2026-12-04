@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from .audit import AuditLog
-from .checks import split_systems
+from .checks import locate_in_system, system_bounds
 from .metrics import compute, lenders
 from .review import lender_state, open_items, reconstruct, record_determination, record_review
 
@@ -21,12 +21,10 @@ def lender_payload(log: AuditLog, lender: str) -> dict:
     if not st.get("reviewed"):
         return {"lender": lender, "reviewed": False}
     doc = log.get_blob(st["doc_sha"]) or ""
-    offsets = {i: start for i, (_, start, _) in enumerate(split_systems(doc), 1)}
+    bounds = system_bounds(doc)
     for f in st["findings"]:
         for ev in f["evidence"]:
-            q = ev.get("quote")
-            pos = doc.find(q, offsets.get(f["system_idx"], 0)) if q else -1
-            ev["span"] = [pos, pos + len(q)] if pos >= 0 else None
+            ev["span"] = locate_in_system(doc, ev.get("quote"), bounds.get(f["system_idx"]))
     return {"lender": lender, "reviewed": True, "doc": doc, "mode": st["mode"], "findings": st["findings"],
             "open": open_items(st["findings"]), "determination": st["determination"],
             "timeline": [e for e in events if e.get("lender") == lender]}

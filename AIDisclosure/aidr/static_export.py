@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .audit import AuditLog
-from .checks import evaluate_doc, split_systems
+from .checks import evaluate_doc, locate_in_system, system_bounds
 from .metrics import lenders
 from .review import findings_sha, lender_state
 
@@ -43,15 +43,10 @@ def snapshot(log: AuditLog) -> dict:
         if doc is not None and crit is not None and not missing:
             replay = evaluate_doc(l, doc, outputs, json.loads(crit), st["mode"]["trust_llm"])
             replay_ok = findings_sha(replay) == st["check"]["findings_sha"]
-        offsets = {i: start for i, (_, start, _) in enumerate(split_systems(doc or ""), 1)}
-        spans = {}
-        for f in st["check"]["findings"]:
-            row = []
-            for ev in f["evidence"]:
-                q = ev.get("quote")
-                pos = (doc or "").find(q, offsets.get(f["system_idx"], 0)) if q else -1
-                row.append([pos, pos + len(q)] if pos >= 0 else None)
-            spans[f["id"]] = row
+        bounds = system_bounds(doc or "")
+        spans = {f["id"]: [locate_in_system(doc or "", ev.get("quote"), bounds.get(f["system_idx"]))
+                           for ev in f["evidence"]]
+                 for f in st["check"]["findings"]}
         first = st["llm_calls"][0] if st["llm_calls"] else {}
         info[l] = {"doc_retained": doc is not None, "criteria_retained": crit is not None,
                    "rules_version": st["start"]["rules_version"], "missing": missing, "calls": len(outputs),

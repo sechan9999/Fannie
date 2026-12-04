@@ -85,6 +85,8 @@ python -m fraudlens score decisions.json --truth out/truth.json
 
 Open `out/app.html` in a browser (no server needed). Decisions are stored in the browser's localStorage, and "Export decisions" downloads `decisions.json`. `truth.json` is for evaluation only and is never included in the app (checked by a test).
 
+Real model: `python -m fraudlens build --model oai:<model> --n 100 --out out_live`. It uses an OpenAI-compatible endpoint configured with `FRAUDLENS_BASE_URL`, `FRAUDLENS_API_KEY` and `FRAUDLENS_MODEL_VERSION`, and makes one call per page (three per loan) for every field on that document. ```` ```json ```` fences and surrounding prose are ignored, and code finds the quote in the source (spacing and case differences allowed). A quote that appears more than once is bound to the field's labeled line; if that cannot be decided it is treated as uncited (ESTIMATED). Not yet validated on real documents.
+
 ## Synthetic data (seed=7, 1,588 loans)
 
 With the `python -m fraudlens build` defaults (`--seed 7 --n 1400`) the generator makes **1,588 loans**. Each has three pages (loan application summary, paystub, appraisal summary), so **4,764 pages** in all. Loans are spread over 12 lenders (LND01–LND12), 121–146 each, with application dates from 2026-01-15 to 12-17. The figures below are counted directly from `generate(7, 1400)` in `fraudlens/synth.py`.

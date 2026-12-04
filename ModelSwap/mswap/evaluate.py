@@ -7,7 +7,8 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .util import pct, sha
+from .llmjson import parse_json_reply
+from .util import canon, pct, sha
 
 POLICY = {
     "max_category_drop": 0.02,      # no category may fall more than 2 points below the incumbent
@@ -18,14 +19,9 @@ POLICY = {
 
 
 def parse(text: str):
-    t = text.strip()
-    m = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", t, re.S)
-    if m:
-        t = m.group(1)
-    try:
-        d = json.loads(t)
-    except json.JSONDecodeError:
-        return None
+    """Same reply parser the production extractors use (mswap/llmjson.py), so the format gate
+    measures what the pipeline would actually accept."""
+    d = parse_json_reply(text)
     return d if isinstance(d, dict) and "value" in d else None
 
 
@@ -42,23 +38,39 @@ def score_item(item: dict, text: str) -> dict:
             "hallucinated": exp is None and value is not None, "value": value, "quote": quote}
 
 
+def cache_key(model, prompt: str) -> str:
+    """Prompt plus every generation parameter: changing temperature or max_tokens is a new result."""
+    return sha(prompt + "\x00" + canon(getattr(model, "params", {}) or {}))
+
+
 class Cache:
-    """Results keyed by (model, version, prompt hash): re-running an evaluation costs nothing."""
+    """Results keyed by (model, version, prompt + params hash): re-running an evaluation costs nothing.
+    An unpinned model version is never cached: the vendor can change the model under the same name,
+    and a stale hit would silently report the old model's results."""
 
     def __init__(self, root: Path):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
 
+    @staticmethod
+    def usable(model) -> bool:
+        return model.version not in ("", "unpinned", "latest", None)
+
     def _path(self, model) -> Path:
-        return self.root / (re.sub(r"[^\w.-]", "_", f"{model.model_id}@{model.version}") + ".jsonl")
+        params = sha(canon(getattr(model, "params", {}) or {}))[:8]
+        return self.root / (re.sub(r"[^\w.-]", "_", f"{model.model_id}@{model.version}-p{params}") + ".jsonl")
 
     def load(self, model) -> dict:
+        if not self.usable(model):
+            return {}
         p = self._path(model)
         if not p.exists():
             return {}
         return {r["prompt_sha"]: r for r in map(json.loads, p.read_text(encoding="utf-8").splitlines()) if r}
 
     def add(self, model, rows: list[dict]) -> None:
+        if not self.usable(model):
+            return
         with self._path(model).open("a", encoding="utf-8") as f:
             for r in rows:
                 f.write(json.dumps(r) + "\n")
@@ -66,15 +78,16 @@ class Cache:
 
 def run_model(model, items: list[dict], cache: Cache | None = None, workers: int = 8) -> list[dict]:
     cached = cache.load(model) if cache else {}
-    todo = [it for it in items if sha(it["prompt"]) not in cached]
+    key = {it["id"]: cache_key(model, it["prompt"]) for it in items}
+    todo = [it for it in items if key[it["id"]] not in cached]
 
     def call(it):
         try:
             c = model.complete(it["prompt"])
-            return {"prompt_sha": sha(it["prompt"]), "text": c.text, "latency_ms": c.latency_ms,
+            return {"prompt_sha": key[it["id"]], "text": c.text, "latency_ms": c.latency_ms,
                     "tokens_in": c.tokens_in, "tokens_out": c.tokens_out, "cost_usd": c.cost_usd, "error": None}
         except Exception as e:  # a failed call is scored as a format failure, not dropped
-            return {"prompt_sha": sha(it["prompt"]), "text": "", "latency_ms": 0, "tokens_in": 0, "tokens_out": 0,
+            return {"prompt_sha": key[it["id"]], "text": "", "latency_ms": 0, "tokens_in": 0, "tokens_out": 0,
                     "cost_usd": 0, "error": str(e)[:200]}
 
     with ThreadPoolExecutor(workers) as ex:
@@ -84,9 +97,9 @@ def run_model(model, items: list[dict], cache: Cache | None = None, workers: int
     by_sha = {**cached, **{r["prompt_sha"]: r for r in fresh}}
     out = []
     for it in items:
-        raw = by_sha[sha(it["prompt"])]
+        raw = by_sha[key[it["id"]]]
         out.append({"id": it["id"], "category": it["category"], **raw, **score_item(it, raw["text"]),
-                    "cached": sha(it["prompt"]) in cached})
+                    "cached": key[it["id"]] in cached})
     return out
 
 

@@ -73,7 +73,9 @@ $env:MSWAP_BASE_URL="https://<endpoint>/v1"; $env:MSWAP_API_KEY="<key>"
 python -m mswap eval --incumbent oai:<current-model> --challengers oai:<new-model>
 ```
 
-Responses are cached in `.cache/` by `(model, version, prompt hash)`, so re-runs cost nothing. Failed calls are not discarded; they are scored as format failures.
+Responses are cached in `.cache/` by `(model, version, hash of prompt + generation parameters)`, so re-runs cost nothing. Changing `MSWAP_PARAMS` (JSON, default `{"temperature": 0}`) counts as a new result. Without `MSWAP_MODEL_VERSION` (unpinned) a vendor could change the model under the same name, so results are **not cached** and a warning is printed. Failed calls are not discarded; they are scored as format failures. Replies are parsed with the same parser the other apps' extractors use (`mswap/llmjson.py`), so the format check measures what the pipeline would actually accept.
+
+Exit code: 1 when every challenger is HOLD, 0 if any is SWAP. With `--fail-on-hold`, any HOLD exits 1. Use it to block a swap in CI.
 
 ## Results (mock models, golden v1 `cd70964c3932`, 240 items)
 

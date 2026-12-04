@@ -53,11 +53,11 @@ Then documentation, employment, income and DTI rules decide ELIGIBLE, INELIGIBLE
 
 **EN**
 Idea five is the fair-lending gate, and the key move is on this slide. Gold — rules on true values — already has gaps between groups, because applicant profiles differ. The pipeline — rules on extracted values — has gaps too. The difference between the two, the AIR drop, is the part the AI pipeline created. That separation is what a fair-lending review needs to explain the cause.
-The gate checks four things per subgroup: AI-added disparity over 0.05, wrongful denials concentrated two points above the best group, referrals concentrated five points above, and agreement below 95%. Any failure blocks the release. These thresholds are policy starting points, not regulatory standards.
+The gate checks four things per subgroup: AI-added disparity over 0.05, wrongful denials concentrated two points above the best group, referrals concentrated five points above, and accuracy below 99.5% on the loans the pipeline decided itself. A referral is a safe hold, so it doesn’t count as a wrong answer. Each failure is labeled safety or equity. Any failure blocks the release. These thresholds are policy starting points, not regulatory standards.
 
 **KO**
 5번 아이디어는 공정 대출 게이트이고, 핵심은 이 슬라이드에 있습니다. 실제 값에 규칙을 적용한 gold에도 신청자 특성 차이 때문에 그룹 간 격차가 이미 있습니다. 추출 값에 규칙을 적용한 파이프라인에도 격차가 있습니다. 둘의 차이, 즉 AIR 하락이 AI 파이프라인이 만든 부분입니다. 이렇게 나눠야 공정 대출 검토에서 원인을 설명할 수 있습니다.
-게이트는 하위 그룹마다 네 가지를 봅니다. AI가 더한 격차 0.05 초과, 부당 거절이 가장 낮은 그룹보다 2%p 넘게 몰림, 사람 검토가 5%p 넘게 몰림, gold 일치율 95% 미만. 하나라도 걸리면 배포를 막습니다. 이 임계값은 정책 출발점이지 규제 기준이 아닙니다.
+게이트는 하위 그룹마다 네 가지를 봅니다. AI가 더한 격차 0.05 초과, 부당 거절이 가장 낮은 그룹보다 2%p 넘게 몰림, 사람 검토가 5%p 넘게 몰림, 그리고 파이프라인이 스스로 내린 판정의 정확도 99.5% 미만. 사람 검토는 안전한 보류이므로 틀린 답으로 세지 않습니다. 실패마다 safety와 equity를 구분해 표시하고, 하나라도 걸리면 배포를 막습니다. 이 임계값은 정책 출발점이지 규제 기준이 아닙니다.
 
 ---
 
@@ -83,11 +83,13 @@ The table is the important part. The groups differ on purpose. Group B has twice
 
 **EN**
 Here are three pipelines on 3,000 synthetic loans. The reference reader reads every value correctly, so it matches gold and passes. Note that even here 19.3% are referred — stale paystubs, short employment — that’s the rules working.
-The LLM pipeline with only the quote check agrees 93.6% of the time, but 2.2% of loans have silent income errors and 1% are wrongfully denied. Turning on the label check drives both to zero. But referrals rise from 25.1 to 29.4%, and they land mostly on scanned and layout-B paystubs, which cluster in some groups. So the gate still fails — now on review burden instead of wrong decisions. The next fix is better extraction for those documents, not stricter checks.
+The gate now labels each failure as safety — a wrong automatic decision — or equity — added disparity or review burden. Referrals are a safe hold, so they don’t count against accuracy.
+The LLM pipeline with only the quote check gets 99.2% of its own decisions right, but that is below the 99.5% floor: 2.2% of loans have silent income errors and 1% are wrongfully denied. That gives seven safety failures. Turning on the label check drives both errors to zero, and safety failures with them. But referrals rise from 25.1 to 29.4%, and they land mostly on scanned and layout-B paystubs, which cluster in some groups. So the gate still fails, with four equity failures: review burden instead of wrong decisions. The next fix is better extraction for those documents, not stricter checks.
 
 **KO**
 합성 대출 3,000건에 파이프라인 세 개를 돌린 결과입니다. 기준 판독기는 모든 값을 정확히 읽으므로 gold와 같고 게이트를 통과합니다. 여기서도 19.3%는 사람 검토로 가는데, 오래된 급여명세나 짧은 재직 기간 때문이며 규칙이 제대로 작동한 결과입니다.
-인용 검증만 한 LLM 파이프라인은 일치율 93.6%지만, 2.2%에서 조용한 소득 오류가, 1%에서 부당 거절이 나옵니다. 라벨 검증을 켜면 둘 다 0이 됩니다. 대신 사람 검토가 25.1%에서 29.4%로 늘고, 스캔 서류와 B양식 급여명세에 몰리는데, 이 서류들이 특정 그룹에 많습니다. 그래서 게이트는 여전히 실패합니다. 이번에는 잘못된 판정이 아니라 검토 부담 때문입니다. 다음 해결책은 검증 강화가 아니라 그 서류들의 추출 품질 개선입니다.
+게이트는 이제 실패마다 safety(잘못된 자동 판정)와 equity(더해진 격차나 검토 부담)를 구분합니다. 사람 검토는 안전한 보류이므로 정확도에서 빼고 셉니다.
+인용 검증만 한 LLM 파이프라인은 스스로 내린 판정의 99.2%가 맞지만 기준선 99.5%에 못 미칩니다. 2.2%에서 조용한 소득 오류가, 1%에서 부당 거절이 나와 safety 실패가 7건입니다. 라벨 검증을 켜면 두 오류가 0이 되고 safety 실패도 사라집니다. 대신 사람 검토가 25.1%에서 29.4%로 늘고, 스캔 서류와 B양식 급여명세에 몰리는데, 이 서류들이 특정 그룹에 많습니다. 그래서 게이트는 equity 실패 4건으로 여전히 실패합니다. 잘못된 판정이 아니라 검토 부담 때문입니다. 다음 해결책은 검증 강화가 아니라 그 서류들의 추출 품질 개선입니다.
 
 ---
 

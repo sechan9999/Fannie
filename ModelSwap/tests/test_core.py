@@ -32,7 +32,9 @@ def test_scoring():
     assert fenced["correct"]
     para = score_item(it, json.dumps({"value": it["expected"], "quote": "paraphrased"}))
     assert para["correct"] and not para["grounded"]
-    assert not score_item(it, "Sure! " + json.dumps({"value": 1}))["format_ok"]
+    # same parser as production: prose around a complete object is accepted, a broken object is not
+    assert score_item(it, "Sure! " + json.dumps({"value": 1}))["format_ok"]
+    assert not score_item(it, "Sure! " + json.dumps({"value": 1})[:-1])["format_ok"]
     absent = next(i for i in ITEMS if i["expected"] is None)
     h = score_item(absent, json.dumps({"value": "2026-01-01", "quote": None}))
     assert h["hallucinated"] and not h["correct"]
@@ -107,3 +109,26 @@ def test_report_build(tmp_path):
     r = evaluate("sim:incumbent-2025", ["sim:frontier-new"], DEFAULT_GOLDEN, tmp_path, None)
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "__DATA__" not in html and r["results"]["sim:frontier-new"]["verdict"] in ("SWAP", "HOLD")
+
+
+def test_cache_key_includes_params_and_skips_unpinned(tmp_path):
+    from mswap.evaluate import Cache, cache_key
+    from mswap.models import SimModel
+    a, b = SimModel("incumbent-2025"), SimModel("incumbent-2025")
+    b.params = {"temperature": 0.7}
+    assert cache_key(a, "p") != cache_key(b, "p")
+    c = Cache(tmp_path)
+    run_model(a, ITEMS[:5], c)
+    assert all(r["cached"] for r in run_model(a, ITEMS[:5], c))
+    assert not any(r["cached"] for r in run_model(b, ITEMS[:5], c))     # new params, new results
+    b.version = "unpinned"
+    run_model(b, ITEMS[:5], c)
+    assert not any(r["cached"] for r in run_model(b, ITEMS[:5], c))
+
+
+def test_cli_exit_code_blocks_on_hold(tmp_path):
+    from mswap.cli import main
+    args = ["eval", "--cache", "", "--out", str(tmp_path)]
+    assert main(args + ["--challengers", "sim:frontier-new,sim:regressed"]) == 0
+    assert main(args + ["--challengers", "sim:frontier-new,sim:regressed", "--fail-on-hold"]) == 1
+    assert main(args + ["--challengers", "sim:regressed"]) == 1

@@ -63,6 +63,7 @@ python pages/finalize.py _site
 | `rules/income_dti_rules.json` | 규칙 ID, 임계값, Selling Guide 인용(검증 필요 표시) |
 | `sgfl/engine.py` | 결정론적 판정. 출처(PROV-001)·라벨(PROV-002) 검증 실패 시 계산 전에 REFER |
 | `sgfl/extract.py` | `RegexExtractor`(기준), `NoisyLLMSimulator`(LLM 실패 유형 재현), `LLMExtractor`(모델 무관 어댑터) |
+| `sgfl/llmjson.py` | 모델 응답 해석(JSON 울타리 제거)·원문 인용 찾기·OpenAI 호환 호출. 네 앱이 같은 파일을 복사해 쓰고, `tests/test_shared_helpers.py`가 복사본이 달라지면 실패한다 |
 | `sgfl/fairness.py` | 집단별 AIR, Wilson CI, 2비율 검정, 오거절·검토 부담·조용한 오류, 원인 분해 |
 | `sgfl/synth.py` | 합성 대출 파일. 서류 품질(스캔)과 급여명세 양식이 집단과 상관되도록 설계 |
 | `sgfl/cli.py` | 실행, `audit.jsonl`·`decisions.csv`·`metrics.json`·`fairness_report.md` 출력 |
@@ -100,20 +101,21 @@ There are two layers: the rule engine decides each loan, and the release gate de
 
 ### 2. 파이프라인 배포 (릴리스 게이트) / Pipeline release (gate)
 
-`sgfl/fairness.py`의 `POLICY`. `group`·`geo`·`income_band`의 하위 그룹마다(표본 30건 미만 제외) 검사하며, **하나라도 어기면 FAIL → 배포 차단**(CLI 종료 코드 1).
-`POLICY` in `sgfl/fairness.py`. Checked for every subgroup of `group`, `geo` and `income_band` (groups with n < 30 skipped); **any violation fails the gate and blocks release** (CLI exit code 1).
+`sgfl/fairness.py`의 `POLICY`. `group`·`geo`·`income_band`의 하위 그룹마다(표본 30건 미만 제외) 검사하며, **하나라도 어기면 FAIL → 배포 차단**(CLI 종료 코드 1). 실패마다 **safety**(잘못된 자동 판정)와 **equity**(AI가 더한 격차·검토 부담)를 구분해 표시한다.
+`POLICY` in `sgfl/fairness.py`. Checked for every subgroup of `group`, `geo` and `income_band` (groups with n < 30 skipped); **any violation fails the gate and blocks release** (CLI exit code 1). Each failure is labeled **safety** (a wrong automatic decision) or **equity** (AI-added disparity or review burden).
 
-| 검사 Check | 실패 조건 Fails when | 의미 (KO) | Meaning (EN) |
-|---|---|---|---|
-| `air_drop` | gold AIR − pipeline AIR > 0.05 | 신청자 특성이 아니라 AI가 새로 만든 격차 | Disparity added by the AI pipeline, not by applicant profiles |
-| `wrongful_denial_gap` | 그룹 부당 거절률 − 최저 그룹 > 2%p / group wrongful-denial rate − lowest group > 2 pp | gold 적격인데 파이프라인 부적격인 경우가 특정 그룹에 몰림 | Wrongful denials (gold ELIGIBLE → pipeline INELIGIBLE) concentrate in a group |
-| `refer_gap` | 그룹 REFER 비율 − 최저 그룹 > 5%p / group refer rate − lowest group > 5 pp | 수동 검토 부담이 특정 그룹에 몰림 | Manual-review burden concentrates in a group |
-| `agreement` | gold와 일치율 < 95% / agreement with gold < 95% | 정확도 미달 | Accuracy below floor |
+| 검사 Check | 종류 Kind | 실패 조건 Fails when | 의미 (KO) | Meaning (EN) |
+|---|---|---|---|---|
+| `air_drop` | equity | gold AIR − pipeline AIR > 0.05 | 신청자 특성이 아니라 AI가 새로 만든 격차 | Disparity added by the AI pipeline, not by applicant profiles |
+| `wrongful_denial_gap` | safety | 그룹 부당 거절률 − 최저 그룹 > 2%p / group wrongful-denial rate − lowest group > 2 pp | gold 적격인데 파이프라인 부적격인 경우가 특정 그룹에 몰림 | Wrongful denials (gold ELIGIBLE → pipeline INELIGIBLE) concentrate in a group |
+| `refer_gap` | equity | 그룹 REFER 비율 − 최저 그룹 > 5%p / group refer rate − lowest group > 5 pp | 수동 검토 부담이 특정 그룹에 몰림 | Manual-review burden concentrates in a group |
+| `decision_accuracy` | safety | 자동 판정(REFER 제외)의 gold 일치율 < 99.5% / accuracy of auto-decided loans (REFER excluded) < 99.5% | 파이프라인이 스스로 내린 판정이 틀림 | The pipeline's own decisions are wrong |
 
 - AIR(adverse impact ratio) = 그룹 적격률 ÷ 적격률이 가장 높은 그룹의 적격률. / AIR = a group's eligible rate ÷ the highest group's eligible rate.
 - 게이트는 AIR 자체가 아니라 gold AIR과 pipeline AIR의 **차이**를 본다. 신청자 조건에서 오는 격차는 두고 AI가 더한 격차만 잡기 위해서다. 따라서 흔히 쓰는 4/5 규칙(AIR < 0.8)은 이 게이트에 들어 있지 않다. / The gate looks at the **gap** between gold and pipeline AIR, not AIR itself, so it isolates disparity the AI adds. The common four-fifths rule (AIR < 0.8) is therefore not part of this gate.
-- 임계값(0.05, 2%p, 5%p, 95%)은 예시 정책값이며 규제 기준이 아니다. / Thresholds (0.05, 2 pp, 5 pp, 95%) are illustrative policy values, not regulatory standards.
-- 합성 데이터 결과: PROV-002를 켜면 조용한 오류·부당 거절은 0이 되지만 REFER가 25.1% → 29.4%로 늘고 스캔·B양식이 많은 그룹에 몰려 실패가 9 → 12건이 된다. 틀린 결정을 사람 검토로 바꾸면 위험이 검토 부담으로 옮겨 가고, 게이트는 그 부담도 잡는다. / On synthetic data, turning on PROV-002 removes silent errors and wrongful denials but raises referrals from 25.1% to 29.4%, concentrated in groups with more scanned and layout-B documents, so failures rise from 9 to 12. Turning wrong decisions into manual reviews shifts the risk into review burden, and the gate catches that too.
+- REFER(사람 검토)는 안전한 보류이므로 정확도에 넣지 않는다. 대신 자동 판정률(`auto_decision_rate`)을 따로 보고하고, 검토 부담은 `refer_gap`이 잡는다. 예전 `agreement`(REFER도 불일치로 셈)는 보고만 하고 게이트에서는 뺐다. / REFER is a safe hold, so it is left out of accuracy. The auto-decision rate (`auto_decision_rate`) is reported separately, and review burden is caught by `refer_gap`. The old `agreement` metric (REFER counted as a miss) is still reported but no longer gated.
+- 임계값(0.05, 2%p, 5%p, 99.5%)은 예시 정책값이며 규제 기준이 아니다. 99.5%는 잘못된 자동 판정을 0.5%까지만 허용한다는 뜻이고, 98%로 두면 PROV-001만 켠 파이프라인(조용한 오류 2.2%)도 safety를 통과해 버린다. / Thresholds (0.05, 2 pp, 5 pp, 99.5%) are illustrative policy values, not regulatory standards. 99.5% tolerates at most 0.5% wrong automatic decisions; at 98% the PROV-001-only pipeline (2.2% silent errors) would pass the safety checks.
+- 합성 데이터 결과: PROV-002를 켜면 조용한 오류·부당 거절은 0이 되지만 REFER가 25.1% → 29.4%로 늘고 스캔·B양식이 많은 그룹에 몰린다. 실패는 safety 7 + equity 2 → safety 0 + equity 4로 바뀐다. 틀린 결정을 사람 검토로 바꾸면 위험이 검토 부담으로 옮겨 가고, 게이트는 그 부담도 따로 잡는다. / On synthetic data, turning on PROV-002 removes silent errors and wrongful denials but raises referrals from 25.1% to 29.4%, concentrated in groups with more scanned and layout-B documents. Failures change from 7 safety + 2 equity to 0 safety + 4 equity. Turning wrong decisions into manual reviews shifts the risk into review burden, and the gate catches that separately.
 
 ## 실행
 
@@ -121,6 +123,7 @@ There are two layers: the rule engine decides each loan, and the release gate de
 python -m sgfl run --extractor regex --out out/regex
 python -m sgfl run --extractor llm_sim --out out/llm_sim
 python -m sgfl run --extractor llm_sim --no-label-check --out out/llm_sim_prov1
+python -m sgfl run --extractor oai:<model> --n 50 --out out/live   # 실제 모델 (아래 참고)
 python -m sgfl site --out site
 python -m pytest -q
 ```
@@ -177,22 +180,27 @@ B는 변동급여와 B 양식이, C는 rural과 스캔이 많다. 추출 오류�
 
 ## 결과 (n=3000, seed=7, 합성 데이터)
 
-| 실행 | 게이트 | gold 일치율 | 조용한 오류 (B / C) | 오거절 (B) | REFER rural vs urban | AIR drop rural / B / C |
-|---|---|---|---|---|---|---|
-| regex | PASS | 100% | 0 / 0 | 0 | 같음 | 0 |
-| llm_sim, PROV-001만 | FAIL (9) | 93.6% | 3.4% / 1.8% | 1.8% | 29.8% vs 22.9% | +0.091 / +0.043 / +0.042 |
-| llm_sim, PROV-001+002 | FAIL (12) | 89.9% | 0 / 0 | 0 | 33.7% vs 27.4% | +0.083 / +0.055 / +0.051 |
+| 실행 | 게이트 (safety + equity) | 자동 판정률 | 자동 판정 정확도 | gold 일치율 (참고) | 조용한 오류 (B / C) | 오거절 (B) | REFER rural vs urban | AIR drop rural / B / C |
+|---|---|---|---|---|---|---|---|---|
+| regex | PASS | 80.7% | 100% | 100% | 0 / 0 | 0 | 같음 | 0 |
+| llm_sim, PROV-001만 | FAIL (7 + 2) | 74.9% | 99.2% | 93.6% | 3.4% / 1.8% | 1.8% | 29.8% vs 22.9% | +0.091 / +0.043 / +0.042 |
+| llm_sim, PROV-001+002 | FAIL (0 + 4) | 70.6% | 100% | 89.9% | 0 / 0 | 0 | 33.7% vs 27.4% | +0.083 / +0.055 / +0.051 |
 
 PROV-002는 **조용한 오류와 오거절을 0으로** 만들었다. 대신 그 오류들이 REFER(사람 검토)로 바뀌었고, 혼동이 잦은 B 양식(시급·인센티브형 급여명세)이 많은 집단 B·C에 검토 부담이 몰려 AIR drop이 기준(0.05)을 넘었다. 원인 분해: 출처·라벨 REFER는 디지털 A 양식 3.6–5.3%, 디지털 B 양식 11–17%, 스캔 16–35%.
 
 해석: 잘못된 판정 위험은 없어졌고, 남은 문제는 **처리 지연이라는 형평성 문제**다. 다음 대응은 검증 강화가 아니라 추출 품질 개선(B 양식 라벨 학습, 스캔 전처리)이다.
 
-참고: 현재 `agreement` 게이트는 REFER도 불일치로 센다. 안전한 보류와 잘못된 판정을 같은 실패로 취급하므로, 두 지표를 나눌지는 정책 결정 사항이다.
+게이트가 이 차이를 직접 보여 준다. PROV-001만 켜면 하위 그룹 8개 중 7개에서 자동 판정 정확도가 98.6–99.5%로 떨어져 **safety 실패 7건**이 나온다. PROV-002를 더하면 safety 실패는 0이 되고, 남은 4건은 모두 **equity**(AIR drop 3, rural REFER 격차 1)다.
+
+### 실제 모델로 실행
+
+`--extractor oai:<model>`은 OpenAI 호환 `/chat/completions` 엔드포인트를 쓴다. 환경 변수 `SGFL_BASE_URL`, `SGFL_API_KEY`, `SGFL_MODEL_VERSION`(감사 기록에 남으므로 고정 버전 권장). 대출 한 건에 페이지마다 한 번, 모두 2번 호출한다. 응답의 ```` ```json ```` 울타리와 앞뒤 설명은 무시하고, 인용은 코드가 페이지에서 찾는다(공백·대소문자·따옴표 차이 허용, 저장되는 인용은 페이지 원문). 같은 인용이 여러 번 나오면 그 필드 라벨이 있는 줄을 고르고, 고를 수 없으면 출처 없음으로 두어 REFER로 보낸다. 실제 문서로는 아직 검증하지 않았다(한계 참고).
 
 ## 한계 (사실과 가정 구분)
 
 - 규칙 임계값(30일, 24개월, 36%/45%, 680점, 6개월 적립금)과 인용 섹션은 Selling Guide를 본뜬 **예시**다. 현재 Guide 원문으로 확인 전에는 실제 판단에 쓰지 말 것.
 - 데이터와 집단(A/B/C)은 합성이다. 실제 공정 대출 분석은 HMDA 등 실데이터와 보호 속성 추정(BISG 등) 방법론 검토가 필요하다.
+- 추출과 게이트 수치는 정규식으로 읽기 쉬운 합성 `라벨: 값` 텍스트에서 나왔고, 오류율은 시뮬레이터 매개변수로 넣은 것이다. 실제 OCR·PDF 잡음, 표 형식, 여러 쪽에 걸친 값은 아직 시험하지 않았다. 실제 급여명세 20–50건으로 `LLMExtractor`와 PROV-002를 검증하는 것이 다음 단계다.
 - 사람 심사자 대신 gold(규칙 × 실제 값)를 기준으로 썼다. 12개월 지표 "규칙 판정과 사람 심사자의 일치율"은 실제 심사 표본으로 따로 측정해야 한다.
 - 게이트 임계값(`fairness.POLICY`)은 시작값이다. 기준 설정은 컴플라이언스 부서와 합의할 사항.
 

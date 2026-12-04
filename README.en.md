@@ -63,6 +63,7 @@ Documents (paystub, VOE) ─▶ Extractor (proposal + provenance) ─▶ PROV-00
 | `rules/income_dti_rules.json` | Rule IDs, thresholds, Selling Guide citations (marked "verify") |
 | `sgfl/engine.py` | Deterministic decisions. A provenance (PROV-001) or label (PROV-002) failure refers the loan before any calculation |
 | `sgfl/extract.py` | `RegexExtractor` (reference), `NoisyLLMSimulator` (reproduces LLM failure modes), `LLMExtractor` (model-agnostic adapter) |
+| `sgfl/llmjson.py` | Reply parsing (strips JSON fences), finding quotes in the source, OpenAI-compatible calls. All four apps copy this file; `tests/test_shared_helpers.py` fails if the copies drift |
 | `sgfl/fairness.py` | AIR by subgroup, Wilson CI, two-proportion test, wrongful denials, review burden, silent errors, driver breakdown |
 | `sgfl/synth.py` | Synthetic loan files. Document quality (scans) and paystub layout are designed to correlate with group |
 | `sgfl/cli.py` | Runs the pipeline; writes `audit.jsonl`, `decisions.csv`, `metrics.json`, `fairness_report.md` |
@@ -99,19 +100,20 @@ There are two layers: the rule engine decides each loan, and the release gate de
 
 ### 2. Pipeline release (gate)
 
-`POLICY` in `sgfl/fairness.py`. Checked for every subgroup of `group`, `geo` and `income_band` (groups with n < 30 skipped); **any violation fails the gate and blocks release** (CLI exit code 1).
+`POLICY` in `sgfl/fairness.py`. Checked for every subgroup of `group`, `geo` and `income_band` (groups with n < 30 skipped); **any violation fails the gate and blocks release** (CLI exit code 1). Each failure is labeled **safety** (a wrong automatic decision) or **equity** (AI-added disparity or review burden).
 
-| Check | Fails when | Meaning |
-|---|---|---|
-| `air_drop` | gold AIR − pipeline AIR > 0.05 | Disparity added by the AI pipeline, not by applicant profiles |
-| `wrongful_denial_gap` | group wrongful-denial rate − lowest group > 2 pp | Wrongful denials (gold ELIGIBLE → pipeline INELIGIBLE) concentrate in a group |
-| `refer_gap` | group refer rate − lowest group > 5 pp | Manual-review burden concentrates in a group |
-| `agreement` | agreement with gold < 95% | Accuracy below floor |
+| Check | Kind | Fails when | Meaning |
+|---|---|---|---|
+| `air_drop` | equity | gold AIR − pipeline AIR > 0.05 | Disparity added by the AI pipeline, not by applicant profiles |
+| `wrongful_denial_gap` | safety | group wrongful-denial rate − lowest group > 2 pp | Wrongful denials (gold ELIGIBLE → pipeline INELIGIBLE) concentrate in a group |
+| `refer_gap` | equity | group refer rate − lowest group > 5 pp | Manual-review burden concentrates in a group |
+| `decision_accuracy` | safety | accuracy of auto-decided loans (REFER excluded) < 99.5% | The pipeline's own decisions are wrong |
 
 - AIR (adverse impact ratio) = a group's eligible rate ÷ the highest group's eligible rate.
 - The gate looks at the **gap** between gold and pipeline AIR, not AIR itself, so it isolates disparity the AI adds. The common four-fifths rule (AIR < 0.8) is therefore not part of this gate.
-- Thresholds (0.05, 2 pp, 5 pp, 95%) are illustrative policy values, not regulatory standards.
-- On synthetic data, turning on PROV-002 removes silent errors and wrongful denials but raises referrals from 25.1% to 29.4%, concentrated in groups with more scanned and layout-B documents, so failures rise from 9 to 12. Turning wrong decisions into manual reviews shifts the risk into review burden, and the gate catches that too.
+- REFER is a safe hold, so it is left out of accuracy. The auto-decision rate (`auto_decision_rate`) is reported separately, and review burden is caught by `refer_gap`. The old `agreement` metric (REFER counted as a miss) is still reported but no longer gated.
+- Thresholds (0.05, 2 pp, 5 pp, 99.5%) are illustrative policy values, not regulatory standards. 99.5% tolerates at most 0.5% wrong automatic decisions; at 98% the PROV-001-only pipeline (2.2% silent errors) would pass the safety checks.
+- On synthetic data, turning on PROV-002 removes silent errors and wrongful denials but raises referrals from 25.1% to 29.4%, concentrated in groups with more scanned and layout-B documents. Failures change from 7 safety + 2 equity to 0 safety + 4 equity. Turning wrong decisions into manual reviews shifts the risk into review burden, and the gate catches that separately.
 
 ## Run
 
@@ -119,6 +121,7 @@ There are two layers: the rule engine decides each loan, and the release gate de
 python -m sgfl run --extractor regex --out out/regex
 python -m sgfl run --extractor llm_sim --out out/llm_sim
 python -m sgfl run --extractor llm_sim --no-label-check --out out/llm_sim_prov1
+python -m sgfl run --extractor oai:<model> --n 50 --out out/live   # a real model (see below)
 python -m sgfl site --out site
 python -m pytest -q
 ```
@@ -175,22 +178,27 @@ Group B has more variable pay and layout-B paystubs; group C has more rural and 
 
 ## Results (n=3000, seed=7, synthetic data)
 
-| Run | Gate | Agreement with gold | Silent errors (B / C) | Wrongful denials (B) | REFER rural vs urban | AIR drop rural / B / C |
-|---|---|---|---|---|---|---|
-| regex | PASS | 100% | 0 / 0 | 0 | equal | 0 |
-| llm_sim, PROV-001 only | FAIL (9) | 93.6% | 3.4% / 1.8% | 1.8% | 29.8% vs 22.9% | +0.091 / +0.043 / +0.042 |
-| llm_sim, PROV-001+002 | FAIL (12) | 89.9% | 0 / 0 | 0 | 33.7% vs 27.4% | +0.083 / +0.055 / +0.051 |
+| Run | Gate (safety + equity) | Auto-decided | Auto-decision accuracy | Agreement with gold (reference) | Silent errors (B / C) | Wrongful denials (B) | REFER rural vs urban | AIR drop rural / B / C |
+|---|---|---|---|---|---|---|---|---|
+| regex | PASS | 80.7% | 100% | 100% | 0 / 0 | 0 | equal | 0 |
+| llm_sim, PROV-001 only | FAIL (7 + 2) | 74.9% | 99.2% | 93.6% | 3.4% / 1.8% | 1.8% | 29.8% vs 22.9% | +0.091 / +0.043 / +0.042 |
+| llm_sim, PROV-001+002 | FAIL (0 + 4) | 70.6% | 100% | 89.9% | 0 / 0 | 0 | 33.7% vs 27.4% | +0.083 / +0.055 / +0.051 |
 
 PROV-002 brought **silent errors and wrongful denials to zero**. Those errors became REFERs (manual review) instead, and the review burden concentrated in groups B and C, which have more layout-B paystubs (hourly/incentive pay, where confusion is common), pushing their AIR drop over the 0.05 limit. Driver breakdown: provenance/label REFER rate is 3.6–5.3% for digital layout A, 11–17% for digital layout B, and 16–35% for scans.
 
 Interpretation: the risk of wrong decisions is gone; what remains is **an equity problem of processing delay**. The next fix is not stricter checks but better extraction (learning layout-B labels, preprocessing scans).
 
-Note: the `agreement` gate currently counts REFER as disagreement. It treats a safe hold and a wrong decision as the same failure; whether to split the two metrics is a policy decision.
+The gate now shows this difference directly. With PROV-001 only, auto-decision accuracy falls to 98.6–99.5% in 7 of 8 subgroups, giving **7 safety failures**. Adding PROV-002 brings safety failures to 0; the 4 that remain are all **equity** (3 AIR drop, 1 rural refer gap).
+
+### Running with a real model
+
+`--extractor oai:<model>` uses any OpenAI-compatible `/chat/completions` endpoint, configured with `SGFL_BASE_URL`, `SGFL_API_KEY` and `SGFL_MODEL_VERSION` (pin it: the audit log records it). It makes one call per page, two per loan. ```` ```json ```` fences and surrounding prose in the reply are ignored, and code finds the quote on the page (spacing, case and quote-mark differences allowed; the stored quote is the page's own text). If a quote appears more than once, the occurrence on the field's labeled line is used; if that cannot be decided, the value is left unsourced and the loan is referred. Not yet validated on real documents (see Limitations).
 
 ## Limitations (fact vs assumption)
 
 - Rule thresholds (30 days, 24 months, 36%/45%, 680, 6 months of reserves) and cited sections are **illustrative**, modeled on the Selling Guide. Do not use them for real decisions until checked against the current Guide text.
 - Data and groups (A/B/C) are synthetic. Real fair-lending analysis needs real data such as HMDA and a review of protected-attribute estimation methods (e.g. BISG).
+- Extraction and gate numbers come from regex-friendly synthetic `Label: value` text, with error rates set by simulator parameters. Real OCR and PDF noise, table layouts and values spanning pages are not yet exercised. Validating `LLMExtractor` and PROV-002 on 20–50 real paystubs is the next step.
 - Gold (rules × true values) stands in for human underwriters. The 12-month metric "agreement between rule decisions and human underwriters" must be measured separately on a real underwriting sample.
 - Gate thresholds (`fairness.POLICY`) are starting values; setting them is a matter to agree with compliance.
 

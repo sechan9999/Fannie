@@ -28,7 +28,11 @@ def evaluate(incumbent: str, challengers: list[str], golden_path: Path, out: Pat
     for spec in specs:
         m = load_model(spec)
         rows[spec] = run_model(m, items, cache)
-        summ[spec] = {**summarize(rows[spec]), "model_id": m.model_id, "version": m.version}
+        summ[spec] = {**summarize(rows[spec]), "model_id": m.model_id, "version": m.version,
+                      "params": getattr(m, "params", {}), "served_model": getattr(m, "served_model", None),
+                      "cache_used": bool(cache) and Cache.usable(m)}
+        if cache and not Cache.usable(m):
+            print(f"warning: {spec} has no pinned version (set MSWAP_MODEL_VERSION); not cached", file=sys.stderr)
     results = {}
     for ch in challengers:
         test = mcnemar(rows[incumbent], rows[ch])
@@ -63,6 +67,8 @@ def main(argv=None) -> int:
     e.add_argument("--golden", type=Path, default=DEFAULT_GOLDEN)
     e.add_argument("--out", type=Path, default=Path("out"))
     e.add_argument("--cache", default=".cache", help="response cache dir; empty string disables")
+    e.add_argument("--fail-on-hold", action="store_true",
+                   help="exit 1 if any challenger is HOLD (default: exit 1 only when every challenger is HOLD)")
     a = ap.parse_args(argv)
 
     if a.cmd == "golden":
@@ -80,6 +86,11 @@ def main(argv=None) -> int:
         print(f"  {ch:24} acc={pct(s['accuracy'])} halluc={pct(s['hallucination_rate'])} "
               f"-> {res['verdict']} (failed: {fails}; McNemar p={res['mcnemar']['p_value']:.3g})")
     print(f"report -> {a.out / 'index.html'}")
+    verdicts = [res["verdict"] for res in r["results"].values()]
+    held = [v == "HOLD" for v in verdicts]
+    if held and (all(held) or (a.fail_on_hold and any(held))):
+        print("gate: HOLD -> exit 1", file=sys.stderr)
+        return 1
     return 0
 
 

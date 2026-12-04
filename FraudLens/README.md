@@ -86,6 +86,8 @@ python -m fraudlens score decisions.json --truth out/truth.json
 
 `out/app.html`을 브라우저로 연다(서버 불필요). 판정은 브라우저 localStorage에 저장되고 "Export decisions"로 `decisions.json`을 내려받는다. `truth.json`은 평가 전용이며 앱에는 들어가지 않는다(테스트로 확인).
 
+실제 모델: `python -m fraudlens build --model oai:<model> --n 100 --out out_live`. OpenAI 호환 엔드포인트를 쓰며 환경 변수는 `FRAUDLENS_BASE_URL`, `FRAUDLENS_API_KEY`, `FRAUDLENS_MODEL_VERSION`. 서류 한 쪽에 한 번(대출당 3번) 호출해 그 서류의 필드를 모두 받는다. 응답의 ```` ```json ```` 울타리와 앞뒤 설명은 무시하고, 인용은 코드가 원문에서 찾는다(공백·대소문자 차이 허용). 같은 인용이 여러 번 나오면 그 필드 라벨이 있는 줄을 고르고, 고를 수 없으면 인용 없음(ESTIMATED)으로 둔다. 실제 문서로는 아직 검증하지 않았다.
+
 ## 합성 데이터 (seed=7, 대출 1,588건)
 
 `python -m fraudlens build` 기본값(`--seed 7 --n 1400`)으로 **대출 1,588건**을 만든다. 건마다 서류 3쪽(대출 신청서 요약, 급여명세, 감정평가서 요약)이라 **총 4,764쪽**이다. 대출은 12개 기관(LND01–LND12)에 121–146건씩 흩어져 있고, 신청일은 2026-01-15–12-17. 아래 수치는 `fraudlens/synth.py`의 `generate(7, 1400)` 결과를 직접 집계한 값이다.

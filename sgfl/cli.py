@@ -77,28 +77,31 @@ def pct(x: float) -> str:
 def render_md(rep: dict, rows: list[dict]) -> str:
     m = rep["meta"]
     agree = sum(r["gold_outcome"] == r["pipe_outcome"] for r in rows) / len(rows)
+    decided = [r for r in rows if r["pipe_outcome"] != "REFER"]
+    acc = sum(r["gold_outcome"] == r["pipe_outcome"] for r in decided) / max(1, len(decided))
     lines = [
         "# Selling Guide Rules x Fair Lending - Release Gate Report", "",
         f"- Extractor: `{m['extractor']}` | PROV-002 label check: {'on' if m['label_check'] else 'off'} | loans: {m['n']} | seed: {m['seed']} | built: {m['built']}",
-        f"- Overall pipeline-vs-gold agreement: {pct(agree)}",
-        f"- **Gate: {'PASS' if rep['passed'] else 'FAIL'}** ({len(rep['gate_failures'])} failures)", "",
+        f"- Overall pipeline-vs-gold agreement (REFER counts as a miss; not gated): {pct(agree)}",
+        f"- Auto-decided (not REFER): {pct(len(decided) / len(rows))} | decision accuracy on those: {pct(acc)}",
+        f"- **Gate: {'PASS' if rep['passed'] else 'FAIL'}** ({rep['failures_by_kind']['safety']} safety, {rep['failures_by_kind']['equity']} equity failures)", "",
         "Gold = same rule engine on true values. AIR = eligible rate / best group's eligible rate.",
         "AIR drop = disparity added by the AI pipeline, not by applicant profiles.", "",
     ]
     for attr, block in rep["attributes"].items():
         lines += [f"## By `{attr}` (reference: {block['reference_group']})", "",
-                  "| group | n | gold elig | pipe elig (95% CI) | AIR gold | AIR pipe | AIR drop | refer | p(refer) | agree | wrongful denial | silent error |",
-                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+                  "| group | n | gold elig | pipe elig (95% CI) | AIR gold | AIR pipe | AIR drop | refer | p(refer) | decision acc | agree | wrongful denial | silent error |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for g, r in block["groups"].items():
             lo, hi = r["pipe_eligible_ci95"]
             lines.append(
                 f"| {g} | {r['n']} | {pct(r['gold_eligible_rate'])} | {pct(r['pipe_eligible_rate'])} ({pct(lo)}-{pct(hi)}) "
                 f"| {r['air_gold']:.3f} | {r['air_pipeline']:.3f} | {r['air_drop']:+.3f} | {pct(r['refer_rate'])} "
-                f"| {r['refer_p_vs_ref']:.3g} | {pct(r['agreement'])} | {pct(r['wrongful_denial_rate'])} "
+                f"| {r['refer_p_vs_ref']:.3g} | {pct(r['decision_accuracy'])} | {pct(r['agreement'])} | {pct(r['wrongful_denial_rate'])} "
                 f"| {pct(r['silent_income_error_rate'])} |")
         lines.append("")
     lines += ["## Gate failures", ""]
-    lines += [f"- `{f['attribute']}={f['group']}` {f['check']} ({f['metric']}={f['value']})"
+    lines += [f"- [{f['kind']}] `{f['attribute']}={f['group']}` {f['check']} ({f['metric']}={f['value']})"
               for f in rep["gate_failures"]] or ["- none"]
     lines += ["", "## Drivers (group | doc quality | layout)", "",
               "| stratum | n | provenance-refer rate | silent error rate |", "|---|---|---|---|"]
@@ -114,7 +117,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("run", help="generate synthetic files, extract, decide, evaluate fairness")
     r.add_argument("--n", type=int, default=3000)
     r.add_argument("--seed", type=int, default=7)
-    r.add_argument("--extractor", choices=["regex", "llm_sim"], default="llm_sim")
+    r.add_argument("--extractor", default="llm_sim",
+                   help="regex | llm_sim | oai:<model> (env SGFL_BASE_URL, SGFL_API_KEY, SGFL_MODEL_VERSION)")
     r.add_argument("--out", type=Path, default=Path("out"))
     r.add_argument("--no-label-check", action="store_true", help="disable PROV-002 (baseline comparison)")
     w = sub.add_parser("site", help="build the static release-gate dashboard (GitHub Pages)")

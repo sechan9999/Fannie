@@ -24,7 +24,12 @@ def overall(rows: list[dict], report: dict) -> dict:
     n = len(rows)
     gold_elig = [r for r in rows if r["gold_outcome"] == "ELIGIBLE"]
     drops = [g["air_drop"] for a in report["attributes"].values() for g in a["groups"].values()]
+    decided = [r for r in rows if r["pipe_outcome"] != "REFER"]
     return {"agreement": sum(r["gold_outcome"] == r["pipe_outcome"] for r in rows) / n,
+            "auto_decision_rate": len(decided) / n,
+            "decision_accuracy": sum(r["gold_outcome"] == r["pipe_outcome"] for r in decided) / max(1, len(decided)),
+            "safety_failures": report["failures_by_kind"]["safety"],
+            "equity_failures": report["failures_by_kind"]["equity"],
             "refer_rate": sum(r["pipe_outcome"] == "REFER" for r in rows) / n,
             "silent_error_rate": sum(r["silent_error"] for r in rows) / n,
             "wrongful_denial_rate": sum(r["pipe_outcome"] == "INELIGIBLE" for r in gold_elig) / max(1, len(gold_elig)),

@@ -54,6 +54,8 @@
   .decide { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
   textarea { width:100%; min-height:70px; resize:vertical; }
   .empty { color:var(--muted); padding:40px 20px; text-align:center; }
+  .q-monitor { background:#eef0f4; color:#475467; border:1px dashed #98a2b3; }
+  .info { background:#eef0f4; color:#344054; border-radius:6px; padding:8px 10px; font-size:13px; margin:8px 0; }
 </style>
 </head>
 <body>
@@ -69,6 +71,7 @@
 <main>
   <section class="col">
     <div class="toolbar">
+      <select id="fQueue" title="Cases below the review threshold are monitored, not decided"><option value="review">Review queue</option><option value="monitor">Monitoring</option><option value="all">All cases</option></select>
       <select id="fDet"><option value="">All detectors</option></select>
       <select id="fState"><option value="open">Open</option><option value="all">All</option><option value="decided">Decided</option></select>
     </div>
@@ -102,9 +105,9 @@ function renderStats() {
   const fp = n("not_fraud"), tp = n("fraud");
   $("stats").innerHTML = [
     [D.summary.loans.toLocaleString(), `loans / ${D.summary.lenders} lenders`],
-    [D.summary.cases, "cases"],
+    [`${D.summary.review} / ${D.summary.monitor}`, `review (score ≥ ${D.review_threshold}) / monitoring`],
     [pct(D.summary.ungrounded_rate), "ungrounded extractions"],
-    [`${dec.length}/${D.summary.cases}`, "reviewed"],
+    [`${D.cases.filter(c => c.queue === "review" && S.decisions[c.case_id]).length}/${D.summary.review}`, "review queue decided"],
     [tp, "confirmed fraud"],
     [tp + fp ? pct(fp / (tp + fp)) : "-", "false-positive rate"],
   ].map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
@@ -112,8 +115,8 @@ function renderStats() {
 }
 
 function renderQueue() {
-  const det = $("fDet").value, st = $("fState").value;
-  const list = D.cases.filter(c => (!det || c.detectors.includes(det)) &&
+  const det = $("fDet").value, st = $("fState").value, q = $("fQueue").value;
+  const list = D.cases.filter(c => (q === "all" || c.queue === q) && (!det || c.detectors.includes(det)) &&
     (st === "all" || (st === "open") === !S.decisions[c.case_id]));
   $("queue").innerHTML = list.map(c => {
     const d = S.decisions[c.case_id], open = openFacts(c).length;
@@ -122,6 +125,7 @@ function renderQueue() {
       <div class="meta">${c.loan_ids.length} loans &middot; ${c.lenders.length} lenders${c.cross_lender_only ? " &middot; cross-lender only" : ""}</div>
       <div class="chips">${c.detectors.map(x => `<span class="chip">${esc(x)}</span>`).join("")}
         ${open ? `<span class="chip st-ESTIMATED">${open} unverified</span>` : `<span class="chip st-CONFIRMED">evidence complete</span>`}
+        ${c.queue === "monitor" ? `<span class="chip q-monitor">monitoring</span>` : ""}
         ${d ? `<span class="chip dec-${d.decision}">${DEC_LABEL[d.decision]}</span>` : ""}</div></div>`;
   }).join("") || `<div class="empty">No cases.</div>`;
   $("queue").querySelectorAll(".item").forEach(el => el.onclick = () => select(D.cases.find(c => c.case_id === el.dataset.id)));
@@ -141,6 +145,7 @@ function renderDetail() {
   $("detail").innerHTML = `<div class="pad">
     <h2>${esc(c.case_id)} <span class="meta">rank #${c.rank} &middot; score ${c.score.toFixed(2)}</span></h2>
     <div class="meta">Lenders: ${c.lenders.map(esc).join(", ")}</div>
+    ${c.queue === "monitor" ? `<div class="info"><b>Monitoring.</b> Score ${c.score.toFixed(2)} is below the review threshold (${D.review_threshold}). No decision is required; the case is re-scored on every build and moves to the review queue if new loans raise its score. You may still decide it.</div>` : ""}
     <h3>Agent draft</h3><div class="draft-label">Generated from detector output. Not a finding of fact.</div>
     <div class="draft">${esc(c.narrative)}</div>
     <h3>Decision</h3>
@@ -223,9 +228,9 @@ $("reset").onclick = () => {
   S.decisions = {}; S.verifications = {}; save(); renderStats(); renderQueue(); if (cur) { renderDetail(); renderSide(); }
 };
 [...new Set(D.cases.flatMap(c => c.detectors))].sort().forEach(d => $("fDet").insertAdjacentHTML("beforeend", `<option>${esc(d)}</option>`));
-$("fDet").onchange = renderQueue; $("fState").onchange = renderQueue;
+$("fDet").onchange = renderQueue; $("fState").onchange = renderQueue; $("fQueue").onchange = renderQueue;
 renderStats(); renderQueue();
-if (D.cases.length) select(D.cases[0]);
+if (D.cases.length) select(D.cases.find(c => c.queue === "review") || D.cases[0]);
 </script>
 </body>
 </html>

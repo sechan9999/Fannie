@@ -57,3 +57,16 @@ def score_decisions(decisions: dict, truth: dict) -> dict:
             "need_info": cnt["need_info"],
             "false_positive_rate": fp / max(1, confirmed + fp),
             "agreement_with_synthetic_truth": sum(agree) / max(1, len(agree)) if agree else None}
+
+
+def queue_metrics(cases: list[Case], truth: dict, loans: list[Loan], threshold: float) -> dict:
+    """Review queue = score >= threshold; the rest is monitored (no decision required, re-scored every build)."""
+    all_rings = {l.truth_ring for l in loans if l.truth_ring}
+    review = [c for c in cases if c.score >= threshold]
+    monitor = [c for c in cases if c.score < threshold]
+    found = {r for c in review if truth[c.case_id]["is_fraud"] for r in truth[c.case_id]["rings"]}
+    return {"threshold": threshold, "review_cases": len(review), "monitor_cases": len(monitor),
+            "workload_reduction": len(monitor) / max(1, len(cases)),
+            "review_precision": sum(truth[c.case_id]["is_fraud"] for c in review) / max(1, len(review)),
+            "ring_recall_review": len(found) / max(1, len(all_rings)),
+            "fraud_cases_in_monitor": sum(truth[c.case_id]["is_fraud"] for c in monitor)}

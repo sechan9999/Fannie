@@ -93,3 +93,19 @@ def test_app_build_hides_truth(tmp_path):
     assert "__DATA__" not in html and "truth_ring" not in html and "is_fraud" not in html
     data = json.loads((tmp_path / "cases.json").read_text(encoding="utf-8"))
     assert data["cases"] and all(c["evidence"] for c in data["cases"])
+
+
+def test_review_threshold_splits_queue(portfolio, tmp_path):
+    from fraudlens.evaluate import queue_metrics
+    cases = build_cases(portfolio)
+    truth = case_truth(cases, portfolio)
+    q = queue_metrics(cases, truth, portfolio, 4.0)
+    assert q["review_cases"] + q["monitor_cases"] == len(cases) and q["monitor_cases"] > 0
+    overall = sum(t["is_fraud"] for t in truth.values()) / len(truth)
+    assert q["review_precision"] > overall
+    assert queue_metrics(cases, truth, portfolio, 0.0)["monitor_cases"] == 0
+
+    build(tmp_path, seed=3, n_background=300, review_threshold=4.0)
+    data = json.loads((tmp_path / "cases.json").read_text(encoding="utf-8"))
+    assert data["review_threshold"] == 4.0
+    assert all((c["queue"] == "review") == (c["score"] >= 4.0) for c in data["cases"])

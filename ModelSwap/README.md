@@ -27,14 +27,35 @@
 
 문항마다 형식 유효성(JSON), 정답 여부, **근거 여부**(인용문이 문서의 한 줄과 똑같고 그 안에 값이 있는가), 환각 여부를 기록한다.
 
-## 교체 기준 (`evaluate.POLICY`)
+## 판정 기준 / Decision criteria
 
-- 어떤 범주도 현행 모델보다 2%p 넘게 떨어지지 않을 것
-- 환각률이 현행 모델 이하
-- 근거율 98% 이상, 형식 유효율 99% 이상
-- 전체 정확도가 현행 모델 이상 (McNemar p값은 함께 보고)
+도전 모델은 아래 기준을 **모두** 통과해야 SWAP, 하나라도 어기면 HOLD다(`mswap/evaluate.py`의 `POLICY`, `gate()`).
+A challenger gets SWAP only if it passes **every** check below; any failure means HOLD (`POLICY` and `gate()` in `mswap/evaluate.py`).
 
-평균 정확도가 높아도 한 범주가 무너지면 HOLD다. 아래 `sim:regressed`가 그 예다.
+### 1. 문항 채점 / Per-item scoring
+
+| 항목 Item | 기준 (KO) | Criterion (EN) |
+|---|---|---|
+| 형식 Format | 응답이 유효한 JSON | Response is valid JSON |
+| 정답 Correct | 값이 정답과 같음. abstention 범주는 `null`이어야 정답 | Value equals the answer; for abstention, `null` is correct |
+| 근거 Grounded | 인용문이 문서의 한 줄과 똑같고 그 안에 값이 있음 | Quote equals a line of the document and contains the value |
+| 환각 Hallucination | 문서에 없는 값을 지어냄 | Value invented when the document does not contain it |
+
+실패한 API 호출은 버리지 않고 형식 실패로 채점한다. / Failed API calls are scored as format failures, not dropped.
+
+### 2. 교체 기준 / Swap gate
+
+| 검사 Check | 통과 조건 (KO) | Passes when (EN) |
+|---|---|---|
+| `category:<name>` | 4개 범주 각각 현행 모델 대비 하락이 2%p 이하 | Each of the 4 categories drops ≤ 2 pp vs the incumbent |
+| `hallucination` | 환각률 ≤ 현행 모델 | Hallucination rate ≤ incumbent's |
+| `grounding` | 근거율 ≥ 98% | Grounding rate ≥ 98% |
+| `format` | 형식 유효율 ≥ 99% | Format validity ≥ 99% |
+| `overall accuracy not lower` | 전체 정확도 ≥ 현행 모델 (McNemar p값은 함께 보고, 게이트 조건은 아님) | Overall accuracy ≥ incumbent's (McNemar p reported, not gated) |
+
+- 평균 정확도가 높아도 한 범주가 무너지거나 환각이 늘면 HOLD다(`sim:regressed`). / Higher average accuracy still means HOLD if one category collapses or hallucination rises (`sim:regressed`).
+- 임계값(2%p, 98%, 99%)은 예시 정책값이다. 범주당 60문항에서는 2%p 차이가 통계적으로 확실하지 않으므로 범주별 95% CI를 함께 본다. / Thresholds (2 pp, 98%, 99%) are illustrative; with 60 items per category a 2 pp gap is not statistically certain, so per-category 95% CIs are shown alongside.
+
 
 ## 실행
 

@@ -38,6 +38,44 @@
 
 판정 규칙(서버가 강제): REVIEW가 남아 있으면 REQUEST_INFO만 가능. GAP이 남아 있으면 SATISFACTORY 불가. 수정과 판정은 검토자 이름과 사유(10자 이상)가 필요. 판정 뒤에 수정이 생기면 그 판정은 "stale"로 표시되고 재구성이 실패한다.
 
+## 판정 기준 / Decision criteria
+
+판정은 두 층이다. 기준별 점검 결과는 규칙이 정하고, 대출 기관에 대한 최종 판정은 검토자가 하되 서버가 규칙을 강제한다.
+There are two layers: rules set each criterion's finding, and the reviewer makes the lender determination under rules the server enforces.
+
+### 1. 기준별 점검 / Per-criterion findings (`rules/criteria.json`, `aidr/checks.py`)
+
+| 기준 Criterion | 내용 (KO) | Content (EN) | 적용 대상 Applies to |
+|---|---|---|---|
+| AI-01 | 목록 항목 완비: 업체, 모델 유형, 목적, 신용 결정 영향 | Inventory complete: vendor, model type, purpose, credit decision impact | 전체 All |
+| AI-02 | 신용에 영향을 주는 사용에 사람 감독 | Human oversight for credit-impacting use | 신용 영향 Credit-impacting |
+| AI-03 | 검증 근거가 최근 12개월(365일) 이내 | Validation evidence within the last 12 months (365 days) | 전체 All |
+| AI-04 | 공정 대출 시험이 최근 12개월 이내 | Fair lending testing within the last 12 months | 신용 영향 Credit-impacting |
+| AI-05 | 외부 업체 AI도 같은 통제 적용 | Third-party AI held to the same controls | 외부 업체 Third-party |
+| AI-06 | GenAI 기록 보존: 프롬프트·출력·업로드 문서, 3년 이상 | GenAI records retained: prompts, outputs, uploads, 3+ years | 생성형 Generative |
+| AI-07 | 모델 변경 관리 | Model change management | 전체 All |
+| AI-08 | 사고·상향 보고 절차 | Incident and escalation process | 전체 All |
+
+| 결과 Result | 조건 (KO) | Condition (EN) |
+|---|---|---|
+| PASS | 확인된 인용으로 기준 충족 | Criterion met with a verified quote |
+| GAP | 공개 누락, 감독 없음(AI-02), 12개월 넘은 근거(AI-03/04), 보존 항목 누락 또는 3년 미만(AI-06) | Not disclosed, no oversight (AI-02), evidence older than 12 months (AI-03/04), retention missing items or under 3 years (AI-06) |
+| REVIEW | 모호한 표현("periodically", "as needed" 등), 날짜 없음, 인용이 원문과 다름, 추출기가 놓친 필드, 적용 범위 판단 필드 미확인 | Vague wording ("periodically", "as needed", ...), no date, quote does not match source, field missed by extractor, scoping fields unconfirmed |
+| N/A | 적용 대상 아님 | Not applicable |
+
+### 2. 대출 기관 판정 / Lender determination (`aidr/review.py`, 서버가 강제 / server-enforced)
+
+| 판정 Determination | 허용 조건 (KO) | Allowed when (EN) |
+|---|---|---|
+| SATISFACTORY | REVIEW와 GAP이 하나도 남아 있지 않음 | No REVIEW and no GAP findings remain |
+| DEFICIENCIES | REVIEW가 남아 있지 않음 | No REVIEW findings remain |
+| REQUEST_INFO | 언제든 가능 | Always |
+
+- 점검 결과 수정과 판정에는 검토자 이름과 사유 10자 이상이 필요하다. / Overrides and determinations need a reviewer name and a reason of at least 10 characters.
+- 판정 뒤 수정이 생기면 그 판정은 stale이 되고 재구성이 실패한다. / A change after a determination marks it stale, and reconstruction fails.
+- **재구성 가능** = 해시 체인 정상, 판정이 기록되어 있고 stale이 아님, 공개 문서·기준 버전·프롬프트·출력이 모두 보존됨, 규칙을 다시 실행한 결과가 기록된 점검 결과와 같음, 사람의 수정을 다시 적용한 결과가 판정 시점의 점검 결과와 같음. / **Reconstructable** = hash chain intact; a determination is recorded and not stale; the disclosure, criteria version, prompts and outputs are all retained; replaying the rules reproduces the recorded findings; re-applying human overrides reproduces the findings at determination time.
+- 기준과 임계값(12개월, 3년)은 2026년 AI 거버넌스 요구 요약에서 만든 예시이며 원문과 대조가 필요하다. / Criteria and thresholds (12 months, 3 years) are illustrative, derived from a summary of 2026 AI governance expectations; verify against the source text.
+
 ## 실행
 
 `AIDisclosure` 폴더에서 실행한다.

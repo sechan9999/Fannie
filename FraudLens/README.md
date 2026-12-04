@@ -34,6 +34,43 @@
 
 합성 데이터에는 실제 사기 고리 13개와 **겉보기에 비슷한 정상 사례**를 함께 넣었다: 등록부에 없는 작은 정상 고용주, 이직으로 인한 주거 2회, 같은 집 재융자, 공격적이지만 정직한 감정평가사, 대형 고용주의 노조 임금표(같은 급여명세가 정상). 대형 고용주의 중복 급여명세는 가중치를 낮춘다.
 
+## 판정 기준 / Decision criteria
+
+판정은 세 층이다. 추출 값마다 근거 상태를, 탐지기와 점수가 사건의 검토 순위를, 조사관이 사기 여부를 정한다. **에이전트는 사기를 판정하지 않는다.**
+There are three layers: each extracted value gets an evidence status, detectors and a score rank cases for review, and the investigator decides fraud. **The agent never decides fraud.**
+
+### 1. 추출 값의 근거 상태 / Evidence status per extracted value
+
+| 상태 Status | 기준 (KO) | Criterion (EN) | 탐지에 사용 Used in detection |
+|---|---|---|---|
+| CONFIRMED | 인용문이 원문 위치와 일치하고, 라벨이 맞고, 값이 같음 (또는 시스템 기록) | Quote matches the source span, label matches, value equal (or a system record) | 예 Yes |
+| ESTIMATED | 값은 있으나 인용이 없음 | Value present but no citation | 예, 조사관 확인 필요 Yes, needs investigator check |
+| UNSUPPORTED | 인용은 있으나 원문이 다른 값을 말함 | Citation present but the source says a different value | 아니오 No |
+| HUMAN_VERIFIED | 조사관이 원문을 보고 메모(5자 이상)와 함께 확인 | Investigator checked the source and left a note (5+ chars) | 앱에서만 생성 App only |
+
+### 2. 사건 탐지와 점수 / Case detection and score (`fraudlens/detect.py`)
+
+| 탐지기 Detector | 조건 (KO) | Condition (EN) | 가중치 Weight |
+|---|---|---|---|
+| SHARED_EMPLOYER | 등록부에 없는 고용주 전화번호가 3곳 이상 기관, 3건 이상 대출에 반복 | Unregistered employer phone on 3+ loans across 3+ lenders | 3.0 |
+| MULTI_PRIMARY / _3PLUS | 같은 차입자가 1년 안에 서로 다른 집 2채 / 3채 이상을 주거용으로 신청 | Same borrower claims 2 / 3+ different homes as primary residence within a year | 1.5 / 4.0 |
+| APPRAISAL_OUTLIER | 같은 감정평가사가 AVM의 115%를 넘게 평가한 건이 3건 이상 | Same appraiser values 3+ properties above 115% of AVM | 2.5 |
+| DUPLICATE_PAYSTUB | 다른 차입자들이 같은 고용주·지급일·기본급·누적액의 급여명세 제출 (대출 20건 이상 대형 고용주는 ×0.3) | Different borrowers submit identical paystubs (×0.3 for employers with 20+ loans) | 3.0 |
+
+- 점수 = Σ 가중치 × (1 + ln 강도) × (1 + 0.15 × (관련 기관 수 − 1)). 여러 기관에 걸칠수록 높다. / Score = Σ weight × (1 + ln strength) × (1 + 0.15 × (lenders − 1)); spanning more lenders scores higher.
+- 점수 4.0 이상은 **검토 대기열**, 미만은 **모니터링**(판정 불필요, 빌드마다 재평가). / Score ≥ 4.0 goes to the **review queue**; below goes to **monitoring** (no decision needed, re-scored every build).
+
+### 3. 조사관 판정 / Investigator decision (app)
+
+| 판정 Decision | 조건 (KO) | Condition (EN) |
+|---|---|---|
+| Confirm fraud | 모든 근거 사실이 CONFIRMED 또는 HUMAN_VERIFIED일 때만 버튼이 열림 | Enabled only when every supporting fact is CONFIRMED or HUMAN_VERIFIED |
+| False positive | 언제든 가능 | Always available |
+| Need more info | 언제든 가능 | Always available |
+
+- 모든 판정에 메모 10자 이상이 필요하다. / Every decision needs a note of at least 10 characters.
+- 기준선 4.0과 가중치는 이 합성 데이터에 맞춘 예시값이다. 실제로는 조사관 판정이 쌓인 뒤 다시 정해야 한다. / The 4.0 threshold and weights are illustrative values fitted to this synthetic data; recalibrate on real investigator decisions.
+
 ## 실행
 
 `FraudLens` 폴더에서 실행한다.

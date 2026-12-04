@@ -28,6 +28,12 @@ jobs:
       - name: Build FraudLens app (synthetic data, truth labels excluded)
         working-directory: FraudLens
         run: python -m fraudlens build --out ../_site/fraudlens
+      - name: Test ModelSwap
+        working-directory: ModelSwap
+        run: python -m pytest -q
+      - name: Build ModelSwap report (fresh run, no cache)
+        working-directory: ModelSwap
+        run: python -m mswap eval --cache "" --out ../_site/modelswap
       - name: Assemble site
         run: |
           cp pages/index.html _site/index.html

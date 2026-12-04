@@ -1,0 +1,73 @@
+# ModelSwap — 모델 교체 가능한 설계 × 빠른 평가기
+
+예측 노트 7번 시제품. "새 모델로 바꿔도 되는가"를 정답 질문 세트(golden set)로 하루가 아니라 몇 초~몇 분 안에 판정한다.
+
+**라이브 데모:** https://sechan9999.github.io/Fannie/modelswap/
+
+> 파이프라인은 모델을 `complete(prompt)` 하나로만 안다. 모델 교체는 설정 문자열(`sim:frontier-new`, `oai:<model>`)을 바꾸는 일이다. 교체 여부는 사람이 감으로 정하지 않고, 현행 모델(incumbent) 대비 **교체 기준(gate)** 통과 여부로 정한다.
+
+## 구성
+
+| 파일 | 역할 |
+|---|---|
+| `golden/golden_v1.jsonl` | 정답 질문 240개 (4개 범주 × 60). 시드로 바이트 단위 재생성 가능, SHA-256으로 버전 고정 |
+| `mswap/golden.py` | 정답 세트 생성기. 모든 정답은 함께 주는 문서 안에 있거나, 문서에 없음이 확실함 (모델의 배경지식에 의존하지 않음) |
+| `mswap/models.py` | 어댑터: `SimModel`(오류 유형별 확률을 가진 모의 모델 4종), `OpenAICompatible`(/chat/completions 호환 엔드포인트, 표준 라이브러리만 사용) |
+| `mswap/evaluate.py` | 채점, 캐시, 범주별 정확도와 Wilson CI, McNemar 정확 검정, 교체 기준 |
+| `app/template.html` | 보고서 앱: 순위표, 범주별 막대와 신뢰구간, 기준 통과 여부, 문항별 차이 탐색기 |
+
+## 범주와 채점
+
+| 범주 | 무엇을 보나 |
+|---|---|
+| extraction | 문서에서 필드 값을 그대로 추출 |
+| near_miss | 같은 쪽의 헷갈리는 숫자 (기본급 vs 총지급액, 감정가 vs 이전 매매가) |
+| disclosure | AI 사용 공개 문서의 문장형 값 |
+| abstention | 문서에 없는 필드 → `null`이어야 정답. 값을 지어내면 환각 |
+
+문항마다 형식 유효성(JSON), 정답 여부, **근거 여부**(인용문이 문서의 한 줄과 똑같고 그 안에 값이 있는가), 환각 여부를 기록한다.
+
+## 교체 기준 (`evaluate.POLICY`)
+
+- 어떤 범주도 현행 모델보다 2%p 넘게 떨어지지 않을 것
+- 환각률이 현행 모델 이하
+- 근거율 98% 이상, 형식 유효율 99% 이상
+- 전체 정확도가 현행 모델 이상 (McNemar p값은 함께 보고)
+
+평균 정확도가 높아도 한 범주가 무너지면 HOLD다. 아래 `sim:regressed`가 그 예다.
+
+## 실행
+
+```powershell
+cd ModelSwap
+python -m mswap golden
+python -m mswap eval
+python -m pytest -q
+```
+
+실제 모델 비교 (OpenAI 호환 API를 내는 어느 엔드포인트든):
+
+```powershell
+$env:MSWAP_BASE_URL="https://<endpoint>/v1"; $env:MSWAP_API_KEY="<key>"
+python -m mswap eval --incumbent oai:<current-model> --challengers oai:<new-model>
+```
+
+응답은 `(모델, 버전, 프롬프트 해시)`로 `.cache/`에 저장되어 재실행 비용이 0이다. 실패한 호출은 버리지 않고 형식 실패로 채점한다.
+
+## 결과 (모의 모델, golden v1 `cd70964c3932`, 240문항)
+
+| 모델 | 정확도 | 환각률 | 판정 | 실패한 기준 |
+|---|---|---|---|---|
+| sim:incumbent-2025 (현행) | 91.2% | 8.3% | - | - |
+| sim:fast-small | 85.0% | 10.0% | HOLD | 3개 범주, 환각, 근거, 형식, 전체 |
+| sim:frontier-new | 98.3% | 3.3% | **SWAP** | 없음 (McNemar p=0.0002) |
+| sim:regressed | 95.0% | 15.0% | HOLD | abstention 범주, 환각, 근거 |
+
+`sim:regressed`는 평균 정확도가 현행보다 3.8%p 높지만, 없는 필드를 지어내는 비율이 두 배 가까워 교체가 막힌다. 평균만 보는 리더보드였다면 통과했을 모델이다.
+
+## 한계 (사실과 가정 구분)
+
+- 모의 모델의 오류율, 지연 시간, 가격은 설명용 가정값이다. 실제 모델 성능에 대한 주장이 아니다.
+- 문항 수(범주당 60)에서는 2%p 차이가 통계적으로 확실하지 않다. 범주별 95% CI를 함께 보고, 실제 운영 전에는 범주당 문항 수를 늘려야 한다.
+- "모델 교체에 걸리는 기간"(12개월 지표)은 평가 시간만이 아니라 계약·보안 검토·배포를 포함한다. 이 앱이 줄이는 것은 그중 평가와 판정 부분이다.
+- 정답 세트가 공개되면 모델이 학습했을 가능성(오염)이 생긴다. 운영용 정답 세트는 비공개로 두고 주기적으로 새 버전을 만든다.

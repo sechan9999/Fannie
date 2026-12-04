@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ModelSwap - Model Swap Evaluator</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb; --accent:#2f4fa8;
+          --ok:#127a46; --ok-bg:#e6f4ec; --bad:#b42318; --bad-bg:#fdecea; --warn:#8a5a00; --warn-bg:#fdf3dc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:16px 24px; background:var(--panel); border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:24px; align-items:center; }
+  header h1 { font-size:18px; margin:0; } .sub { color:var(--muted); font-size:12px; }
+  .kpis { display:flex; gap:22px; margin-left:auto; flex-wrap:wrap; }
+  .kpi b { display:block; font-size:18px; font-variant-numeric:tabular-nums; } .kpi span { color:var(--muted); font-size:12px; }
+  main { max-width:1280px; margin:0 auto; padding:20px 24px 60px; }
+  h2 { font-size:15px; margin:28px 0 10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
+  th { color:var(--muted); font-weight:600; font-size:12px; background:#f2f4f7; }
+  th:first-child, td:first-child { text-align:left; }
+  .chip { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:10px; }
+  .SWAP { background:var(--ok-bg); color:var(--ok); } .HOLD { background:var(--bad-bg); color:var(--bad); } .INC { background:#e8edf9; color:var(--accent); }
+  .bad { color:var(--bad); font-weight:600; } .good { color:var(--ok); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+  .checks div { display:flex; gap:8px; padding:4px 0; border-bottom:1px dashed var(--line); font-size:13px; }
+  .checks div span:last-child { margin-left:auto; color:var(--muted); text-align:right; }
+  .bars { display:grid; grid-template-columns:120px 1fr; gap:6px 12px; align-items:center; font-size:12px; }
+  .barrow { display:flex; flex-direction:column; gap:3px; }
+  .bar { position:relative; height:14px; background:#eef0f4; border-radius:3px; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
+  .bar em { position:absolute; top:-2px; bottom:-2px; border-left:1px solid #1d2330; border-right:1px solid #1d2330; opacity:.45; }
+  .bar span { position:absolute; right:4px; top:-1px; font-size:11px; font-variant-numeric:tabular-nums; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; margin-bottom:10px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  select { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+  .diff { display:grid; grid-template-columns:320px 1fr; gap:14px; }
+  .list { max-height:520px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .li { padding:8px 10px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
+  .li:hover { background:#f0f3fa; } .li.sel { background:#eaf0fb; box-shadow:inset 3px 0 0 var(--accent); }
+  .li small { color:var(--muted); display:block; }
+  pre { font:12.5px/1.45 ui-monospace,Consolas,monospace; white-space:pre-wrap; margin:0; background:#fafbfc; border:1px solid var(--line); border-radius:6px; padding:10px; }
+  .cmp { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .note { font-size:12px; color:var(--muted); margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ModelSwap &middot; can we swap the model today?</h1>
+    <div class="sub">Golden-set evaluation of challengers against the incumbent. Synthetic simulated models unless real endpoints are configured. <span id="built"></span></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+</header>
+<main>
+  <h2>Leaderboard</h2>
+  <div class="card" style="padding:0;overflow:auto"><table id="board"></table></div>
+  <div class="note" id="latnote"></div>
+
+  <h2>Accuracy by category <span class="muted">(bar = accuracy, bracket = 95% Wilson CI)</span></h2>
+  <div class="card"><div class="legend" id="legend"></div><div class="bars" id="bars"></div></div>
+
+  <h2>Swap gate per challenger</h2>
+  <div class="grid" id="gates"></div>
+
+  <h2>Item-level differences</h2>
+  <div class="toolbar">
+    <select id="selModel"></select>
+    <select id="selFilter">
+      <option value="regress">Challenger wrong, incumbent right</option>
+      <option value="improve">Challenger right, incumbent wrong</option>
+      <option value="both">Both wrong</option>
+      <option value="halluc">Challenger hallucinated (field absent)</option>
+      <option value="ungrounded">Challenger answer not grounded</option>
+      <option value="all">All items</option>
+    </select>
+    <select id="selCat"><option value="">All categories</option></select>
+    <span class="muted" id="count"></span>
+  </div>
+  <div class="diff"><div class="list" id="list"></div><div id="item" class="card"><span class="muted">Select an item.</span></div></div>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = x => (x * 100).toFixed(1) + "%";
+const MODELS = [D.incumbent, ...D.challengers];
+const COLORS = ["#2f4fa8", "#e07b39", "#1f9e89", "#b83280", "#6b7280", "#c0a000"];
+const color = m => COLORS[MODELS.indexOf(m) % COLORS.length];
+const byId = Object.fromEntries(D.items.map(i => [i.id, i]));
+const rowsBy = Object.fromEntries(MODELS.map(m => [m, Object.fromEntries(D.rows[m].map(r => [r.id, r]))]));
+const verdict = m => m === D.incumbent ? "INCUMBENT" : D.results[m].verdict;
+
+const swaps = D.challengers.filter(c => D.results[c].verdict === "SWAP");
+$("built").textContent = "Built " + D.built + ".";
+$("kpis").innerHTML = [
+  [D.golden.n, `golden items (v ${D.golden.sha.slice(0, 12)})`],
+  [D.challengers.length, "challengers"],
+  [D.wall_seconds + " s", "time to decision" + (D.cached_share > 0 ? ` (${pct(D.cached_share)} cached)` : "")],
+  [swaps.length ? swaps.join(", ") : "none", "cleared to swap"],
+].map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+
+const inc = D.summary[D.incumbent];
+const cmp = (v, base, higherBetter) => {
+  if (v === base) return "";
+  return (higherBetter ? v > base : v < base) ? "good" : "bad";
+};
+$("board").innerHTML = `<tr><th>Model</th><th>Verdict</th><th>Accuracy</th><th>Hallucination</th><th>Grounding</th><th>Format valid</th><th>p50 ms</th><th>p95 ms</th><th>Cost / 1k items</th><th>McNemar p</th></tr>` +
+  MODELS.map(m => {
+    const s = D.summary[m], v = verdict(m), isInc = m === D.incumbent;
+    return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${color(m)};margin-right:6px"></i>${esc(m)}<div class="muted">${esc(s.model_id)} v${esc(s.version)}</div></td>
+      <td><span class="chip ${isInc ? "INC" : v}">${v}</span></td>
+      <td class="${isInc ? "" : cmp(s.accuracy, inc.accuracy, true)}">${pct(s.accuracy)}</td>
+      <td class="${isInc ? "" : cmp(s.hallucination_rate, inc.hallucination_rate, false)}">${pct(s.hallucination_rate)}</td>
+      <td>${pct(s.grounding_rate)}</td><td>${pct(s.format_validity)}</td>
+      <td>${Math.round(s.latency_p50_ms)}</td><td>${Math.round(s.latency_p95_ms)}</td>
+      <td>$${(s.cost_usd / s.n * 1000).toFixed(2)}</td>
+      <td>${isInc ? "-" : D.results[m].mcnemar.p_value.toPrecision(2)}</td></tr>`;
+  }).join("");
+$("latnote").textContent = MODELS.some(m => m.startsWith("sim:"))
+  ? "Latency and cost for sim: models are simulated from their profiles, not measured. Real endpoints (oai:) are measured per call."
+  : "Latency measured per call; cost from configured prices.";
+
+$("legend").innerHTML = MODELS.map(m => `<span><i style="background:${color(m)}"></i>${esc(m)}</span>`).join("");
+const cats = Object.keys(inc.categories);
+$("bars").innerHTML = cats.map(c => `<div><b>${esc(c)}</b><div class="muted">n=${inc.categories[c].n}</div></div><div class="barrow">` +
+  MODELS.map(m => {
+    const s = D.summary[m].categories[c], [lo, hi] = s.ci95;
+    return `<div class="bar" title="${esc(m)}: ${pct(s.accuracy)} (95% CI ${pct(lo)}-${pct(hi)})"><i style="width:${s.accuracy * 100}%;background:${color(m)}"></i>
+      <em style="left:${lo * 100}%;width:${(hi - lo) * 100}%"></em><span>${pct(s.accuracy)}</span></div>`;
+  }).join("") + "</div>").join("");
+
+$("gates").innerHTML = D.challengers.map(c => {
+  const r = D.results[c];
+  return `<div class="card"><div style="display:flex;align-items:center;gap:8px"><b>${esc(c)}</b><span class="chip ${r.verdict}" style="margin-left:auto">${r.verdict}</span></div>
+    <div class="muted" style="margin:4px 0 8px">vs ${esc(D.incumbent)} &middot; discordant items: incumbent-only ${r.mcnemar.incumbent_only_right}, challenger-only ${r.mcnemar.challenger_only_right}${r.significant ? " (significant)" : ""}</div>
+    <div class="checks">${r.checks.map(k => `<div><span class="${k.ok ? "good" : "bad"}">${k.ok ? "PASS" : "FAIL"}</span><span>${esc(k.check)}</span><span>${esc(k.detail)}</span></div>`).join("")}</div></div>`;
+}).join("");
+
+D.challengers.forEach(c => $("selModel").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`));
+cats.forEach(c => $("selCat").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`));
+let sel = null;
+function renderList() {
+  const m = $("selModel").value, f = $("selFilter").value, cat = $("selCat").value;
+  const I = rowsBy[D.incumbent], C = rowsBy[m];
+  const keep = id => {
+    const a = I[id], b = C[id];
+    return { regress: a.correct && !b.correct, improve: !a.correct && b.correct, both: !a.correct && !b.correct,
+             halluc: b.hallucinated, ungrounded: b.value !== null && !b.grounded, all: true }[f];
+  };
+  const ids = D.items.filter(i => (!cat || i.category === cat) && keep(i.id)).map(i => i.id);
+  $("count").textContent = `${ids.length} item(s)`;
+  $("list").innerHTML = ids.map(id => {
+    const it = byId[id];
+    return `<div class="li ${sel === id ? "sel" : ""}" data-id="${id}"><b>${id}</b> &middot; ${esc(it.field)}<small>${esc(it.category)} &middot; ${esc(it.doc_type)}</small></div>`;
+  }).join("") || `<div class="li muted">No items match.</div>`;
+  $("list").querySelectorAll(".li[data-id]").forEach(el => el.onclick = () => { sel = el.dataset.id; renderList(); renderItem(); });
+}
+function out(m, id) {
+  const r = rowsBy[m][id];
+  const tags = [r.format_ok ? "" : "INVALID FORMAT", r.correct ? "correct" : "wrong", r.value !== null && !r.grounded ? "not grounded" : "", r.hallucinated ? "hallucinated" : ""].filter(Boolean);
+  return `<div><b style="color:${color(m)}">${esc(m)}</b> <span class="muted">${tags.join(" · ")}</span>
+    <pre>value: ${esc(r.value)}\nquote: ${esc(r.quote)}\n\nraw: ${esc(r.text)}</pre></div>`;
+}
+function renderItem() {
+  if (!sel) return;
+  const it = byId[sel], m = $("selModel").value;
+  $("item").innerHTML = `<div><b>${it.id}</b> &middot; field <code>${esc(it.field)}</code> &middot; ${esc(it.category)}</div>
+    <div class="muted" style="margin:6px 0">Expected: <code>${esc(it.expected ?? "null (field absent)")}</code></div>
+    <pre>${esc(it.context)}</pre><div class="cmp">${out(D.incumbent, sel)}${out(m, sel)}</div>`;
+}
+["selModel", "selFilter", "selCat"].forEach(id => $(id).onchange = () => { renderList(); renderItem(); });
+renderList();
+</script>
+</body>
+</html>

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FraudLens - Investigator Queue</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb;
+          --ok:#127a46; --ok-bg:#e6f4ec; --est:#8a5a00; --est-bg:#fdf3dc; --bad:#b42318; --bad-bg:#fdecea;
+          --hv:#1f5fbf; --hv-bg:#e8f0fc; --accent:#2f4fa8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:24px; padding:12px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; }
+  header .sub { color:var(--muted); font-size:12px; }
+  .stats { display:flex; gap:20px; margin-left:auto; }
+  .stat b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
+  .stat span { color:var(--muted); font-size:12px; }
+  button { font:inherit; border:1px solid var(--line); background:var(--panel); border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  main { display:grid; grid-template-columns:340px 1fr 420px; height:calc(100vh - 62px); }
+  .col { overflow:auto; border-right:1px solid var(--line); }
+  .toolbar { position:sticky; top:0; background:var(--bg); padding:10px 12px; display:flex; gap:8px; border-bottom:1px solid var(--line); z-index:1; }
+  select, textarea { font:inherit; border:1px solid var(--line); border-radius:6px; padding:5px 8px; background:var(--panel); }
+  .item { padding:10px 12px; border-bottom:1px solid var(--line); cursor:pointer; background:var(--panel); }
+  .item:hover { background:#f0f3fa; }
+  .item.sel { box-shadow:inset 3px 0 0 var(--accent); background:#eef2fb; }
+  .row { display:flex; align-items:center; gap:8px; }
+  .rank { color:var(--muted); font-variant-numeric:tabular-nums; width:28px; }
+  .score { margin-left:auto; font-weight:600; font-variant-numeric:tabular-nums; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .chip { font-size:11px; padding:1px 7px; border-radius:10px; background:#eef0f4; color:#3a4254; white-space:nowrap; }
+  .st-CONFIRMED { background:var(--ok-bg); color:var(--ok); }
+  .st-ESTIMATED { background:var(--est-bg); color:var(--est); }
+  .st-UNSUPPORTED { background:var(--bad-bg); color:var(--bad); }
+  .st-HUMAN_VERIFIED { background:var(--hv-bg); color:var(--hv); }
+  .dec-fraud { background:var(--bad); color:#fff; } .dec-not_fraud { background:#d0d5dd; } .dec-need_info { background:var(--est-bg); color:var(--est); }
+  .pad { padding:16px 20px; }
+  h2 { font-size:18px; margin:0 0 4px; } h3 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:20px 0 8px; }
+  .draft { white-space:pre-wrap; background:var(--panel); border:1px dashed #b9c1d0; border-radius:8px; padding:12px; }
+  .draft-label { font-size:11px; color:var(--muted); margin-bottom:4px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
+  th { background:#f2f4f7; font-weight:600; font-size:12px; color:var(--muted); }
+  tr.ev { cursor:pointer; } tr.ev:hover td { background:#f5f7fb; } tr.ev.sel td { background:#eaf0fb; }
+  td.val { font-family:ui-monospace,Consolas,monospace; font-size:12px; word-break:break-word; }
+  .doc { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; white-space:pre-wrap; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  mark { background:#ffe58a; padding:0 1px; } mark.bad { background:#ffc9c2; }
+  .meta { color:var(--muted); font-size:12px; margin:6px 0; }
+  .warn { background:var(--est-bg); color:var(--est); border-radius:6px; padding:8px 10px; font-size:13px; margin:8px 0; }
+  .okmsg { background:var(--ok-bg); color:var(--ok); border-radius:6px; padding:8px 10px; font-size:13px; margin:8px 0; }
+  .decide { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  textarea { width:100%; min-height:70px; resize:vertical; }
+  .empty { color:var(--muted); padding:40px 20px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>FraudLens &middot; Investigator Queue</h1>
+    <div class="sub">Synthetic portfolio. The agent ranks and drafts; only an investigator decides. <span id="built"></span></div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <button id="export">Export decisions</button>
+  <button id="reset" title="Clear decisions and verifications stored in this browser">Reset</button>
+</header>
+<main>
+  <section class="col">
+    <div class="toolbar">
+      <select id="fDet"><option value="">All detectors</option></select>
+      <select id="fState"><option value="open">Open</option><option value="all">All</option><option value="decided">Decided</option></select>
+    </div>
+    <div id="queue"></div>
+  </section>
+  <section class="col" id="detail"><div class="empty">Select a case.</div></section>
+  <section class="col" id="side"><div class="empty">Select evidence to view its source.</div></section>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const KEY = "fraudlens:" + D.build_id;
+const S = Object.assign({decisions: {}, verifications: {}}, JSON.parse(localStorage.getItem(KEY) || "{}"));
+let cur = null, curEv = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const evKey = e => e.loan_id + "|" + e.field;
+const pct = x => (x * 100).toFixed(1) + "%";
+const fmt = v => typeof v === "number" && Math.abs(v) >= 1000 ? v.toLocaleString("en-US", {maximumFractionDigits: 2}) : String(v);
+const DEC_LABEL = {fraud: "Confirmed fraud", not_fraud: "False positive", need_info: "Need info"};
+
+const status = (c, e) => S.verifications[c.case_id]?.[evKey(e)] ? "HUMAN_VERIFIED" : e.status;
+const openFacts = c => c.evidence.filter(e => !["CONFIRMED", "HUMAN_VERIFIED"].includes(status(c, e)));
+
+function renderStats() {
+  const dec = Object.values(S.decisions);
+  const n = k => dec.filter(d => d.decision === k).length;
+  const fp = n("not_fraud"), tp = n("fraud");
+  $("stats").innerHTML = [
+    [D.summary.loans.toLocaleString(), `loans / ${D.summary.lenders} lenders`],
+    [D.summary.cases, "cases"],
+    [pct(D.summary.ungrounded_rate), "ungrounded extractions"],
+    [`${dec.length}/${D.summary.cases}`, "reviewed"],
+    [tp, "confirmed fraud"],
+    [tp + fp ? pct(fp / (tp + fp)) : "-", "false-positive rate"],
+  ].map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  $("built").textContent = "Built " + D.built;
+}
+
+function renderQueue() {
+  const det = $("fDet").value, st = $("fState").value;
+  const list = D.cases.filter(c => (!det || c.detectors.includes(det)) &&
+    (st === "all" || (st === "open") === !S.decisions[c.case_id]));
+  $("queue").innerHTML = list.map(c => {
+    const d = S.decisions[c.case_id], open = openFacts(c).length;
+    return `<div class="item ${cur === c ? "sel" : ""}" data-id="${esc(c.case_id)}">
+      <div class="row"><span class="rank">#${c.rank}</span><b>${esc(c.case_id)}</b><span class="score">${c.score.toFixed(1)}</span></div>
+      <div class="meta">${c.loan_ids.length} loans &middot; ${c.lenders.length} lenders${c.cross_lender_only ? " &middot; cross-lender only" : ""}</div>
+      <div class="chips">${c.detectors.map(x => `<span class="chip">${esc(x)}</span>`).join("")}
+        ${open ? `<span class="chip st-ESTIMATED">${open} unverified</span>` : `<span class="chip st-CONFIRMED">evidence complete</span>`}
+        ${d ? `<span class="chip dec-${d.decision}">${DEC_LABEL[d.decision]}</span>` : ""}</div></div>`;
+  }).join("") || `<div class="empty">No cases.</div>`;
+  $("queue").querySelectorAll(".item").forEach(el => el.onclick = () => select(D.cases.find(c => c.case_id === el.dataset.id)));
+}
+
+function select(c) { cur = c; curEv = null; renderQueue(); renderDetail(); renderSide(); }
+
+function renderDetail() {
+  const c = cur; if (!c) return;
+  const d = S.decisions[c.case_id], open = openFacts(c);
+  const draftNote = $("note") ? $("note").value : null;
+  const rows = c.evidence.map((e, i) => {
+    const s = status(c, e);
+    return `<tr class="ev ${curEv === e ? "sel" : ""}" data-i="${i}"><td>${esc(e.loan_id)}</td><td>${esc(e.field)}</td>
+      <td class="val">${esc(fmt(e.value))}</td><td><span class="chip st-${s}">${s.replace("_", " ")}</span></td></tr>`;
+  }).join("");
+  $("detail").innerHTML = `<div class="pad">
+    <h2>${esc(c.case_id)} <span class="meta">rank #${c.rank} &middot; score ${c.score.toFixed(2)}</span></h2>
+    <div class="meta">Lenders: ${c.lenders.map(esc).join(", ")}</div>
+    <h3>Agent draft</h3><div class="draft-label">Generated from detector output. Not a finding of fact.</div>
+    <div class="draft">${esc(c.narrative)}</div>
+    <h3>Decision</h3>
+    ${d ? `<div class="okmsg">Recorded: <b>${DEC_LABEL[d.decision]}</b> &middot; ${esc(d.ts)}<br>${esc(d.note)}</div>` : ""}
+    ${open.length ? `<div class="warn">${open.length} supporting fact(s) are estimated or contradict their source. Check each in the source viewer before confirming fraud.</div>`
+                  : `<div class="okmsg">All supporting facts are confirmed against source documents or system records.</div>`}
+    <textarea id="note" placeholder="Investigator note (required, at least 10 characters)"></textarea>
+    <div class="decide">
+      <button class="primary" data-dec="fraud" ${open.length ? "disabled title='Resolve unverified evidence first'" : ""}>Confirm fraud</button>
+      <button data-dec="not_fraud">False positive</button>
+      <button data-dec="need_info">Need more info</button>
+    </div>
+    <h3>Evidence (${c.evidence.length} facts)</h3>
+    <table><thead><tr><th>Loan</th><th>Field</th><th>Value</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+  </div>`;
+  $("note").value = draftNote ?? d?.note ?? "";
+  $("detail").querySelectorAll("tr.ev").forEach(tr => tr.onclick = () => { curEv = c.evidence[+tr.dataset.i]; renderDetail(); renderSide(); });
+  $("detail").querySelectorAll("[data-dec]").forEach(b => b.onclick = () => decide(b.dataset.dec));
+}
+
+function decide(dec) {
+  const note = $("note").value.trim();
+  if (note.length < 10) { alert("Write a note of at least 10 characters explaining the decision."); return; }
+  if (dec === "fraud" && openFacts(cur).length) return;
+  S.decisions[cur.case_id] = {decision: dec, note, ts: new Date().toISOString(),
+    evidence_open_at_decision: openFacts(cur).length};
+  save(); renderStats(); renderQueue(); renderDetail();
+}
+
+function renderSide() {
+  const e = curEv, c = cur;
+  if (!e) { $("side").innerHTML = `<div class="empty">Select evidence to view its source.</div>`; return; }
+  const s = status(c, e), src = e.source || {};
+  let body;
+  if (src.system) {
+    body = `<div class="meta">System record: <b>${esc(src.system)}</b></div><div class="doc">${esc(e.field)} = ${esc(fmt(e.value))}</div>`;
+  } else {
+    const p = D.pages[src.doc_id];
+    if (!p) body = `<div class="warn">Source page not available.</div>`;
+    else {
+      const hasSpan = Number.isInteger(src.start), t = p.text;
+      const html = hasSpan ? esc(t.slice(0, src.start)) + `<mark class="${s === "UNSUPPORTED" ? "bad" : ""}">${esc(t.slice(src.start, src.end))}</mark>` + esc(t.slice(src.end)) : esc(t);
+      body = `<div class="meta">${esc(src.doc_id)} &middot; ${esc(p.doc_type)} &middot; page ${esc(src.page ?? 1)} &middot; ${esc(p.lender)} &middot; ${esc(p.quality)}${hasSpan ? ` &middot; chars ${src.start}-${src.end}` : " &middot; no cited span"}</div>
+        <div class="doc">${html}</div>`;
+    }
+  }
+  const v = S.verifications[c.case_id]?.[evKey(e)];
+  const needs = ["ESTIMATED", "UNSUPPORTED"].includes(e.status);
+  $("side").innerHTML = `<div class="pad">
+    <h3 style="margin-top:0">Source</h3>
+    <div class="row"><b>${esc(e.field)}</b><span class="chip st-${s}">${s.replace("_", " ")}</span></div>
+    <div class="meta">Extracted value: <code>${esc(fmt(e.value))}</code> &middot; loan ${esc(e.loan_id)}</div>
+    ${e.note ? `<div class="warn">Verifier: ${esc(e.note)}</div>` : ""}
+    ${body}
+    ${needs ? (v ? `<div class="okmsg">Checked by investigator ${esc(v.ts)}: ${esc(v.note)} <button id="unverify">Undo</button></div>`
+      : `<h3>Investigator check</h3><textarea id="vnote" placeholder="What did you check in the source, and what does it say? (required)"></textarea>
+         <div class="decide"><button id="verify">I checked the source</button></div>`) : ""}
+  </div>`;
+  if ($("verify")) $("verify").onclick = () => {
+    const note = $("vnote").value.trim();
+    if (note.length < 5) { alert("Describe what you checked."); return; }
+    (S.verifications[c.case_id] ||= {})[evKey(e)] = {note, ts: new Date().toISOString(), original_status: e.status};
+    save(); renderQueue(); renderDetail(); renderSide();
+  };
+  if ($("unverify")) $("unverify").onclick = () => {
+    delete S.verifications[c.case_id][evKey(e)];
+    save(); renderQueue(); renderDetail(); renderSide();
+  };
+}
+
+$("export").onclick = () => {
+  const blob = new Blob([JSON.stringify({build_id: D.build_id, exported: new Date().toISOString(),
+    decisions: S.decisions, verifications: S.verifications}, null, 2)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "decisions.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("reset").onclick = () => {
+  if (!confirm("Clear all decisions and verifications stored in this browser?")) return;
+  S.decisions = {}; S.verifications = {}; save(); renderStats(); renderQueue(); if (cur) { renderDetail(); renderSide(); }
+};
+[...new Set(D.cases.flatMap(c => c.detectors))].sort().forEach(d => $("fDet").insertAdjacentHTML("beforeend", `<option>${esc(d)}</option>`));
+$("fDet").onchange = renderQueue; $("fState").onchange = renderQueue;
+renderStats(); renderQueue();
+if (D.cases.length) select(D.cases[0]);
+</script>
+</body>
+</html>

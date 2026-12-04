@@ -1,0 +1,89 @@
+"""python -m fraudlens build --out out
+python -m fraudlens score decisions.json --truth out/truth.json"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from .detect import build_cases, draft_narrative
+from .evaluate import case_truth, grounding, ranking_metrics, score_decisions
+from .extract import extract_all
+from .synth import generate
+
+TEMPLATE = Path(__file__).resolve().parent.parent / "app" / "template.html"
+
+
+def fact_json(f) -> dict:
+    return {"loan_id": f.loan_id, "field": f.name, "value": f.value, "status": f.status,
+            "note": f.note, "source": f.source}
+
+
+def build(out: Path, seed: int, n_background: int) -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    loans = generate(seed, n_background)
+    extract_all(loans, seed + 4)
+    cases = build_cases(loans)
+    truth = case_truth(cases, loans)
+    metrics = {"grounding": grounding(loans), "ranking": ranking_metrics(cases, truth, loans),
+               "loans": len(loans), "lenders": len({l.lender for l in loans})}
+
+    by_id = {l.loan_id: l for l in loans}
+    pages = {p.doc_id: {"loan_id": p.loan_id, "lender": p.lender, "doc_type": p.doc_type,
+                        "quality": p.quality, "text": p.text}
+             for c in cases for lid in c.loan_ids for p in by_id[lid].pages}
+    built = datetime.now().isoformat(timespec="seconds")
+    data = {
+        "build_id": f"{seed}-{n_background}-{built}", "built": built,
+        "summary": {"loans": len(loans), "lenders": metrics["lenders"], "cases": len(cases),
+                    "ungrounded_rate": metrics["grounding"]["all"]["ungrounded_rate"]},
+        "cases": [{"case_id": c.case_id, "rank": i, "score": c.score, "loan_ids": c.loan_ids, "lenders": c.lenders,
+                   "detectors": sorted({f.detector for f in c.findings}),
+                   "findings": [{"detector": f.detector, "summary": f.summary, "loan_ids": f.loan_ids} for f in c.findings],
+                   "narrative": draft_narrative(c), "cross_lender_only": c.cross_lender_only,
+                   "evidence": [fact_json(f) for f in c.evidence]}
+                  for i, c in enumerate(cases, 1)],
+        "pages": pages,
+    }
+    (out / "cases.json").write_text(json.dumps(data, indent=1, default=str), encoding="utf-8")
+    (out / "truth.json").write_text(json.dumps(truth, indent=1), encoding="utf-8")   # evaluation only, never shipped to the app
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    payload = json.dumps(data, default=str).replace("</", "<\\/")
+    (out / "app.html").write_text(TEMPLATE.read_text(encoding="utf-8").replace("__DATA__", payload), encoding="utf-8")
+    return metrics
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="fraudlens")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build", help="synthesize portfolio, extract with provenance, detect, rank, build app")
+    b.add_argument("--out", type=Path, default=Path("out"))
+    b.add_argument("--seed", type=int, default=7)
+    b.add_argument("--n", type=int, default=1400, help="background loans (rings and look-alikes are added)")
+    s = sub.add_parser("score", help="score investigator decisions exported from the app")
+    s.add_argument("decisions", type=Path)
+    s.add_argument("--truth", type=Path, default=Path("out/truth.json"))
+    a = ap.parse_args(argv)
+
+    if a.cmd == "build":
+        m = build(a.out, a.seed, a.n)
+        g, r = m["grounding"], m["ranking"]
+        print(f"loans={m['loans']} cases={r['cases']} rings={r['rings']} "
+              f"ungrounded={g['all']['ungrounded_rate']:.1%} (scan {g['scan']['ungrounded_rate']:.1%}, "
+              f"digital {g['digital']['ungrounded_rate']:.1%})")
+        for k in ("@10", "@20", "@30"):
+            x = r[k]
+            print(f"{k}: precision={x['precision']:.0%} ring_recall={x['ring_recall']:.0%} "
+                  f"cross_lender_only={x['tp_cross_lender_only']:.0%} evidence_complete={x['tp_evidence_complete']:.0%}")
+        print(f"app -> {a.out / 'app.html'}")
+        return 0
+    decisions = json.loads(a.decisions.read_text(encoding="utf-8"))
+    decisions = decisions.get("decisions", decisions)
+    print(json.dumps(score_decisions(decisions, json.loads(a.truth.read_text(encoding="utf-8"))), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

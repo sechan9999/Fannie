@@ -61,7 +61,7 @@ def main(argv=None) -> int:
     e.add_argument("--challengers", default="sim:fast-small,sim:frontier-new,sim:regressed")
     e.add_argument("--golden", type=Path, default=DEFAULT_GOLDEN)
     e.add_argument("--out", type=Path, default=Path("out"))
-    e.add_argument("--cache", type=Path, default=Path(".cache"), help="response cache dir; '' disables")
+    e.add_argument("--cache", default=".cache", help="response cache dir; empty string disables")
     a = ap.parse_args(argv)
 
     if a.cmd == "golden":
@@ -69,7 +69,7 @@ def main(argv=None) -> int:
         print(f"golden -> {a.out} sha256={h[:12]}")
         return 0
     r = evaluate(a.incumbent, [c for c in a.challengers.split(",") if c], a.golden, a.out,
-                 a.cache if str(a.cache) else None)
+                 Path(a.cache) if a.cache.strip() else None)
     inc = r["summary"][a.incumbent]
     print(f"golden {r['golden']['sha'][:12]} n={r['golden']['n']}  decided in {r['wall_seconds']}s")
     print(f"  {a.incumbent:24} acc={inc['accuracy']:.1%} halluc={inc['hallucination_rate']:.1%} (incumbent)")

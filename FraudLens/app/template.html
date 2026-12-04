@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FraudLens - Investigator Queue</title>
 <style>
-  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb;
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#4f5869; --line:#e3e6eb;
           --ok:#127a46; --ok-bg:#e6f4ec; --est:#8a5a00; --est-bg:#fdf3dc; --bad:#b42318; --bad-bg:#fdecea;
           --hv:#1f5fbf; --hv-bg:#e8f0fc; --accent:#2f4fa8; }
   * { box-sizing:border-box; }
@@ -56,9 +56,27 @@
   .empty { color:var(--muted); padding:40px 20px; text-align:center; }
   .q-monitor { background:#eef0f4; color:#475467; border:1px dashed #98a2b3; }
   .info { background:#eef0f4; color:#344054; border-radius:6px; padding:8px 10px; font-size:13px; margin:8px 0; }
+
+  /* site nav (shared across demos) */
+  nav.site { display:flex; align-items:center; gap:10px; padding:7px 20px; background:#1d2330; color:#fff; font-size:13px; flex-wrap:wrap; }
+  nav.site a { color:#fff; text-decoration:none; } nav.site a:hover { text-decoration:underline; }
+  nav.site .here { color:#c9d1e3; } nav.site .src { margin-left:auto; color:#c9d1e3; }
+
+  body { display:flex; flex-direction:column; height:100vh; }
+  main { flex:1; min-height:0; height:auto; }
+  @media (max-width: 900px) {
+    body { height:auto; display:block; }
+    header { flex-wrap:wrap; gap:10px 16px; } .stats { margin-left:0; flex-wrap:wrap; }
+    main { display:block; height:auto; }
+    .col { border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
+    #queue { max-height:50vh; overflow:auto; }
+    .toolbar { flex-wrap:wrap; } .toolbar select { max-width:100%; }
+    #detail, #side { overflow-x:auto; }
+  }
 </style>
 </head>
 <body>
+<nav class="site" aria-label="Site"><a href="../">&larr; Mortgage GenAI prototypes</a><span class="here">/ FraudLens</span><a class="src" href="https://github.com/sechan9999/Fannie/tree/main/FraudLens">Source</a></nav>
 <header>
   <div>
     <h1>FraudLens &middot; Investigator Queue</h1>
@@ -84,6 +102,8 @@
 <script>
 "use strict";
 const D = JSON.parse(document.getElementById("data").textContent);
+const narrow = () => matchMedia("(max-width: 900px)").matches;
+const reveal = id => { if (narrow()) document.getElementById(id).scrollIntoView({behavior: "smooth", block: "start"}); };
 const KEY = "fraudlens:" + D.build_id;
 const S = Object.assign({decisions: {}, verifications: {}}, JSON.parse(localStorage.getItem(KEY) || "{}"));
 let cur = null, curEv = null;
@@ -128,7 +148,7 @@ function renderQueue() {
         ${c.queue === "monitor" ? `<span class="chip q-monitor">monitoring</span>` : ""}
         ${d ? `<span class="chip dec-${d.decision}">${DEC_LABEL[d.decision]}</span>` : ""}</div></div>`;
   }).join("") || `<div class="empty">No cases.</div>`;
-  $("queue").querySelectorAll(".item").forEach(el => el.onclick = () => select(D.cases.find(c => c.case_id === el.dataset.id)));
+  $("queue").querySelectorAll(".item").forEach(el => el.onclick = () => { select(D.cases.find(c => c.case_id === el.dataset.id)); reveal("detail"); });
 }
 
 function select(c) { cur = c; curEv = null; renderQueue(); renderDetail(); renderSide(); }
@@ -162,7 +182,7 @@ function renderDetail() {
     <table><thead><tr><th>Loan</th><th>Field</th><th>Value</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
   </div>`;
   $("note").value = draftNote ?? d?.note ?? "";
-  $("detail").querySelectorAll("tr.ev").forEach(tr => tr.onclick = () => { curEv = c.evidence[+tr.dataset.i]; renderDetail(); renderSide(); });
+  $("detail").querySelectorAll("tr.ev").forEach(tr => tr.onclick = () => { curEv = c.evidence[+tr.dataset.i]; renderDetail(); renderSide(); reveal("side"); });
   $("detail").querySelectorAll("[data-dec]").forEach(b => b.onclick = () => decide(b.dataset.dec));
 }
 

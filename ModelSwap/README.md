@@ -80,7 +80,7 @@ python -m mswap eval --incumbent oai:<current-model> --challengers oai:<new-mode
 
 | 모델 | 정확도 | 환각률 | 판정 | 실패한 기준 |
 |---|---|---|---|---|
-| sim:incumbent-2025 (현행) | 91.2% | 8.3% | - | - |
+| sim:incumbent-2025 (현행) | 91.3% | 8.3% | - | - |
 | sim:fast-small | 85.0% | 10.0% | HOLD | 3개 범주, 환각, 근거, 형식, 전체 |
 | sim:frontier-new | 98.3% | 3.3% | **SWAP** | 없음 (McNemar p=0.0002) |
 | sim:regressed | 95.0% | 15.0% | HOLD | abstention 범주, 환각, 근거 |

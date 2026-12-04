@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from .util import pct
 from . import golden as G
 from .evaluate import POLICY, Cache, gate, mcnemar, run_model, summarize
 from .models import load_model
@@ -72,11 +73,11 @@ def main(argv=None) -> int:
                  Path(a.cache) if a.cache.strip() else None)
     inc = r["summary"][a.incumbent]
     print(f"golden {r['golden']['sha'][:12]} n={r['golden']['n']}  decided in {r['wall_seconds']}s")
-    print(f"  {a.incumbent:24} acc={inc['accuracy']:.1%} halluc={inc['hallucination_rate']:.1%} (incumbent)")
+    print(f"  {a.incumbent:24} acc={pct(inc['accuracy'])} halluc={pct(inc['hallucination_rate'])} (incumbent)")
     for ch, res in r["results"].items():
         s = r["summary"][ch]
         fails = ", ".join(c["check"] for c in res["checks"] if not c["ok"]) or "-"
-        print(f"  {ch:24} acc={s['accuracy']:.1%} halluc={s['hallucination_rate']:.1%} "
+        print(f"  {ch:24} acc={pct(s['accuracy'])} halluc={pct(s['hallucination_rate'])} "
               f"-> {res['verdict']} (failed: {fails}; McNemar p={res['mcnemar']['p_value']:.3g})")
     print(f"report -> {a.out / 'index.html'}")
     return 0

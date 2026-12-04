@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SGFairLending - Rules x Fair-Lending Release Gate</title>
 <style>
-  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb; --accent:#2f4fa8;
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#4f5869; --line:#e3e6eb; --accent:#2f4fa8;
           --ok:#127a46; --ok-bg:#e6f4ec; --bad:#b42318; --bad-bg:#fdecea; --warn:#8a5a00; --warn-bg:#fdf3dc; }
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
@@ -48,9 +48,21 @@
   .muted { color:var(--muted); font-size:12px; }
   .note { font-size:12px; color:var(--muted); margin-top:6px; }
   @media (max-width: 1100px) { .explorer, .grid2 { grid-template-columns:1fr; } }
+
+  /* site nav (shared across demos) */
+  nav.site { display:flex; align-items:center; gap:10px; padding:7px 20px; background:#1d2330; color:#fff; font-size:13px; flex-wrap:wrap; }
+  nav.site a { color:#fff; text-decoration:none; } nav.site a:hover { text-decoration:underline; }
+  nav.site .here { color:#c9d1e3; } nav.site .src { margin-left:auto; color:#c9d1e3; }
+
+  @media (max-width: 700px) {
+    header, main { padding-left:12px; padding-right:12px; }
+    .kpis { gap:14px; } .air { grid-template-columns:72px 1fr; }
+    .card { overflow-x:auto; } .list { max-height:45vh; }
+  }
 </style>
 </head>
 <body>
+<nav class="site" aria-label="Site"><a href="../">&larr; Mortgage GenAI prototypes</a><span class="here">/ SGFairLending</span><a class="src" href="https://github.com/sechan9999/Fannie/tree/main/">Source</a></nav>
 <header>
   <h1>SGFairLending &middot; Selling Guide rules &times; fair-lending release gate</h1>
   <div class="sub">The LLM proposes values with citations; a deterministic rule engine decides; decisions are compared by subgroup with decisions the same rules make on true values (gold). Synthetic loans; rule parameters are illustrative, not the actual Guide. <span id="built"></span></div>

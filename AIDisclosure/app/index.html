@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Disclosure Review Desk</title>
 <style>
-  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb; --accent:#2f4fa8;
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#4f5869; --line:#e3e6eb; --accent:#2f4fa8;
           --ok:#127a46; --ok-bg:#e6f4ec; --rev:#8a5a00; --rev-bg:#fdf3dc; --bad:#b42318; --bad-bg:#fdecea; }
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
@@ -50,9 +50,26 @@
   .step { display:flex; gap:8px; padding:6px 0; border-bottom:1px solid #f0f1f4; font-size:13px; }
   .step b { width:42px; } .muted { color:var(--muted); } textarea { width:100%; min-height:60px; }
   .empty { color:var(--muted); padding:40px 20px; text-align:center; }
+
+  /* site nav (shared across demos) */
+  nav.site { display:flex; align-items:center; gap:10px; padding:7px 20px; background:#1d2330; color:#fff; font-size:13px; flex-wrap:wrap; }
+  nav.site a { color:#fff; text-decoration:none; } nav.site a:hover { text-decoration:underline; }
+  nav.site .here { color:#c9d1e3; } nav.site .src { margin-left:auto; color:#c9d1e3; }
+
+  body { display:flex; flex-direction:column; height:100vh; }
+  main { flex:1; min-height:0; height:auto; }
+  @media (max-width: 900px) {
+    body { height:auto; display:block; }
+    .stats { margin-left:0; flex-wrap:wrap; }
+    main { display:block; height:auto; }
+    .col { border-right:0; border-bottom:1px solid var(--line); overflow:visible; }
+    #lenders { max-height:45vh; overflow:auto; }
+    #detail, #side { overflow-x:auto; }
+  }
 </style>
 </head>
 <body>
+<nav class="site" aria-label="Site"><a href="../">&larr; Mortgage GenAI prototypes</a><span class="here">/ AI Disclosure Review Desk</span><a class="src" href="https://github.com/sechan9999/Fannie/tree/main/AIDisclosure">Source</a></nav>
 <header>
   <div><h1>AI Disclosure Review Desk</h1>
     <div class="sub">Synthetic lender disclosures &middot; every agent step and human decision is written to a hash-chained audit log</div></div>
@@ -70,6 +87,8 @@
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+const narrow = () => matchMedia("(max-width: 900px)").matches;
+const reveal = id => { if (narrow()) document.getElementById(id).scrollIntoView({behavior: "smooth", block: "start"}); };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api = async (path, body) => {
   const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
@@ -100,7 +119,7 @@ async function loadLenders() {
       ${r.open.REVIEW ? `<span class="chip REVIEW">${r.open.REVIEW} to review</span>` : ""}
       ${r.determination ? `<span class="chip ${r.determination.outcome}">${r.determination.outcome}${r.determination.stale ? " (stale)" : ""}</span>` : `<span class="chip">undecided</span>`}
       ${r.retained ? "" : `<span class="chip GAP">LLM records not retained</span>`}</div></div>`).join("");
-  $("lenders").querySelectorAll(".item").forEach(el => el.onclick = () => select(el.dataset.id));
+  $("lenders").querySelectorAll(".item").forEach(el => el.onclick = async () => { await select(el.dataset.id); reveal("detail"); });
 }
 
 async function select(id) { recon = null; span = null; flash = null; L = await api("/api/lender/" + id); await loadLenders(); render(); }
@@ -153,7 +172,7 @@ function renderDetail() {
   });
   document.querySelectorAll(".ev").forEach(el => el.onclick = () => {
     const f = L.findings.find(x => x.id === el.dataset.f), e = f.evidence[+el.dataset.k];
-    span = e.span; tab = "doc"; renderSide();
+    span = e.span; tab = "doc"; renderSide(); reveal("side");
   });
 }
 

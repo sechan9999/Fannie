@@ -48,10 +48,9 @@ jobs:
           python -m aidr --data "$RUNNER_TEMP/aidr-data" export-static --out ../_site/aidisclosure
       - name: Assemble site
         run: |
-          cp pages/index.html _site/index.html
           mv _site/fraudlens/app.html _site/fraudlens/index.html
           rm -f _site/fraudlens/truth.json
-          touch _site/.nojekyll
+          python pages/finalize.py _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

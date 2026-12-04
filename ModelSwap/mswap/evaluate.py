@@ -7,7 +7,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .util import sha
+from .util import pct, sha
 
 POLICY = {
     "max_category_drop": 0.02,      # no category may fall more than 2 points below the incumbent
@@ -136,17 +136,17 @@ def gate(inc_s: dict, ch_s: dict, test: dict, policy: dict = POLICY) -> dict:
     for cat, s in inc_s["categories"].items():
         d = ch_s["categories"][cat]["accuracy"] - s["accuracy"]
         checks.append({"check": f"category:{cat}", "ok": d >= -policy["max_category_drop"],
-                       "detail": f"{ch_s['categories'][cat]['accuracy']:.1%} vs {s['accuracy']:.1%} ({d:+.1%})"})
+                       "detail": f"{pct(ch_s['categories'][cat]['accuracy'])} vs {pct(s['accuracy'])} ({pct(d, sign=True)})"})
     lim = policy["max_hallucination_rate"] if policy["max_hallucination_rate"] is not None else inc_s["hallucination_rate"]
     checks.append({"check": "hallucination", "ok": ch_s["hallucination_rate"] <= lim,
-                   "detail": f"{ch_s['hallucination_rate']:.1%} (limit {lim:.1%})"})
+                   "detail": f"{pct(ch_s['hallucination_rate'])} (limit {pct(lim)})"})
     checks.append({"check": "grounding", "ok": ch_s["grounding_rate"] >= policy["min_grounding_rate"],
-                   "detail": f"{ch_s['grounding_rate']:.1%} (min {policy['min_grounding_rate']:.0%})"})
+                   "detail": f"{pct(ch_s['grounding_rate'])} (min {pct(policy['min_grounding_rate'], 0)})"})
     checks.append({"check": "format", "ok": ch_s["format_validity"] >= policy["min_format_validity"],
-                   "detail": f"{ch_s['format_validity']:.1%} (min {policy['min_format_validity']:.0%})"})
+                   "detail": f"{pct(ch_s['format_validity'])} (min {pct(policy['min_format_validity'], 0)})"})
     better = ch_s["accuracy"] >= inc_s["accuracy"]
     checks.append({"check": "overall accuracy not lower", "ok": better,
-                   "detail": f"{ch_s['accuracy']:.1%} vs {inc_s['accuracy']:.1%}, McNemar p={test['p_value']:.3g}"})
+                   "detail": f"{pct(ch_s['accuracy'])} vs {pct(inc_s['accuracy'])}, McNemar p={test['p_value']:.3g}"})
     ok = all(c["ok"] for c in checks)
     return {"verdict": "SWAP" if ok else "HOLD", "checks": checks,
             "significant": test["p_value"] < 0.05}

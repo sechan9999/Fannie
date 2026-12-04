@@ -79,7 +79,7 @@ Responses are cached in `.cache/` by `(model, version, prompt hash)`, so re-runs
 
 | Model | Accuracy | Hallucination rate | Verdict | Failed checks |
 |---|---|---|---|---|
-| sim:incumbent-2025 (incumbent) | 91.2% | 8.3% | - | - |
+| sim:incumbent-2025 (incumbent) | 91.3% | 8.3% | - | - |
 | sim:fast-small | 85.0% | 10.0% | HOLD | 3 categories, hallucination, grounding, format, overall |
 | sim:frontier-new | 98.3% | 3.3% | **SWAP** | none (McNemar p=0.0002) |
 | sim:regressed | 95.0% | 15.0% | HOLD | abstention category, hallucination, grounding |

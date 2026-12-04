@@ -149,11 +149,19 @@
   };
 
   const bar = document.createElement("div");
-  bar.style.cssText = "padding:6px 20px;font-size:12px;background:#eef0f4;color:#344054;border-bottom:1px solid #e3e6eb;display:flex;gap:12px;align-items:center";
+  bar.style.cssText = "padding:6px 20px;font-size:12px;background:#eef0f4;color:#344054;border-bottom:1px solid #e3e6eb;display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap";
   bar.innerHTML = `<span><b>Static demo.</b> Synthetic lenders. The published audit log (${SNAP.events.length} events, built ${SNAP.built}) is read-only;
     your overrides and determinations extend its hash chain in this browser only.</span>
-    <button style="margin-left:auto;font:inherit;padding:2px 10px;cursor:pointer" title="Delete the events you added in this browser">Reset my events</button>`;
-  bar.querySelector("button").onclick = () => {
+    <button style="margin-left:auto;font:inherit;padding:2px 10px;cursor:pointer" title="Download the events you added in this browser as JSON">Export my events</button>
+    <button style="font:inherit;padding:2px 10px;cursor:pointer" title="Delete the events you added in this browser">Reset my events</button>`;
+  const [exportBtn, resetBtn] = bar.querySelectorAll("button");
+  exportBtn.onclick = () => {
+    const blob = new Blob([JSON.stringify({published_events: SNAP.events.length, built: SNAP.built,
+      exported: new Date().toISOString(), events: local}, null, 1)], {type: "application/json"});
+    const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(blob), download: "aidisclosure-my-events.json"});
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+  resetBtn.onclick = () => {
     if (confirm(`Delete the ${local.length} event(s) you added in this browser?`)) { local = []; save(); location.reload(); }
   };
   document.querySelector("header").insertAdjacentElement("afterend", bar);

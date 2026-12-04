@@ -91,3 +91,37 @@ def test_gate_flags_pipeline_induced_disparity():
     assert y["air_gold"] == 1.0 and abs(y["air_pipeline"] - 0.7) < 1e-9
     assert {(f["group"], f["check"]) for f in rep["gate_failures"]} >= {("Y", "air_drop"), ("Y", "refer_gap")}
     assert not any(f["group"] == "X" for f in rep["gate_failures"])
+
+
+def _confused(loan, field, other_label):
+    """Point a field at another real number on the same page (passes PROV-001)."""
+    import re as _re
+    from sgfl.extract import parse_money
+    from sgfl.models import Provenance
+    f = RegexExtractor().extract(loan)
+    page = next(p for p in loan.pages if p.doc_id == f[field].provenance.doc_id)
+    m = _re.search(_re.escape(other_label) + r"[^\n]*?(\$[\d,]+\.\d{2})", page.text)
+    f[field] = Extracted(field, parse_money(m.group(1)),
+                         Provenance(page.doc_id, page.page, m.start(), m.end(), m.group(0)), "llm_sim")
+    return f
+
+
+def test_prov002_blocks_same_page_confusion():
+    loan = next(l for l in generate(50, seed=8) if l.pages[0].layout == "A")
+    f = _confused(loan, "base_pay_period", "Gross Pay (this period)")
+    assert RuleEngine(label_check=False).decide(loan, f).trace[0].passed      # PROV-001 alone lets it through
+    d = ENGINE.decide(loan, f)
+    hit = next(h for h in d.trace if h.rule_id == "PROV-002")
+    assert d.outcome == "REFER" and not hit.passed and "base_pay_period" in hit.detail
+
+
+def test_prov002_blocks_wrong_year_on_voe():
+    loan = generate(1, seed=9)[0]
+    f = _confused(loan, "var_prior1", "Two Years Prior Overtime/Bonus")
+    assert ENGINE.decide(loan, f).outcome == "REFER"
+
+
+def test_prov002_passes_clean_extraction():
+    for loan in generate(100, seed=10):
+        d = ENGINE.decide(loan, RegexExtractor().extract(loan))
+        assert next(h for h in d.trace if h.rule_id == "PROV-002").passed

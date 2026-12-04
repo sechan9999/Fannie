@@ -7,6 +7,11 @@
       "citation": "Internal control (audit traceability)",
       "on_fail": "REFER"
     },
+    "PROV-002": {
+      "title": "Cited span must carry the field's own label on the expected document type, and its labeled value must equal the extracted value",
+      "citation": "Internal control (blocks same-page field confusion)",
+      "on_fail": "REFER"
+    },
     "DOC-001": {
       "title": "Paystub dated no earlier than N days before application",
       "citation": "Selling Guide B3-3.1-02 (verify)",

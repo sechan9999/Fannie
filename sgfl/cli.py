@@ -17,10 +17,10 @@ from .synth import generate
 ATTRS = ["group", "geo", "income_band"]
 
 
-def run(n: int, seed: int, extractor_name: str, out: Path) -> dict:
+def run(n: int, seed: int, extractor_name: str, out: Path, label_check: bool = True) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     loans = generate(n, seed)
-    engine, extractor = RuleEngine(), get_extractor(extractor_name, seed=seed + 1)
+    engine, extractor = RuleEngine(label_check=label_check), get_extractor(extractor_name, seed=seed + 1)
 
     rows = []
     with (out / "audit.jsonl").open("w", encoding="utf-8") as audit:
@@ -56,7 +56,7 @@ def run(n: int, seed: int, extractor_name: str, out: Path) -> dict:
         w.writerows(rows)
 
     report = evaluate(rows, ATTRS, POLICY)
-    report["meta"] = {"n": n, "seed": seed, "extractor": extractor.name,
+    report["meta"] = {"n": n, "seed": seed, "extractor": extractor.name, "label_check": label_check,
                       "built": datetime.now().isoformat(timespec="seconds")}
     report["drivers_by_group"] = {"|".join(k): v for k, v in drivers(rows, "group").items()}
     (out / "metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -73,7 +73,7 @@ def render_md(rep: dict, rows: list[dict]) -> str:
     agree = sum(r["gold_outcome"] == r["pipe_outcome"] for r in rows) / len(rows)
     lines = [
         "# Selling Guide Rules x Fair Lending - Release Gate Report", "",
-        f"- Extractor: `{m['extractor']}` | loans: {m['n']} | seed: {m['seed']} | built: {m['built']}",
+        f"- Extractor: `{m['extractor']}` | PROV-002 label check: {'on' if m['label_check'] else 'off'} | loans: {m['n']} | seed: {m['seed']} | built: {m['built']}",
         f"- Overall pipeline-vs-gold agreement: {pct(agree)}",
         f"- **Gate: {'PASS' if rep['passed'] else 'FAIL'}** ({len(rep['gate_failures'])} failures)", "",
         "Gold = same rule engine on true values. AIR = eligible rate / best group's eligible rate.",
@@ -110,8 +110,9 @@ def main(argv=None) -> int:
     r.add_argument("--seed", type=int, default=7)
     r.add_argument("--extractor", choices=["regex", "llm_sim"], default="llm_sim")
     r.add_argument("--out", type=Path, default=Path("out"))
+    r.add_argument("--no-label-check", action="store_true", help="disable PROV-002 (baseline comparison)")
     a = ap.parse_args(argv)
-    rep = run(a.n, a.seed, a.extractor, a.out)
+    rep = run(a.n, a.seed, a.extractor, a.out, label_check=not a.no_label_check)
     print(f"gate={'PASS' if rep['passed'] else 'FAIL'} failures={len(rep['gate_failures'])} -> {a.out / 'fairness_report.md'}")
     return 0 if rep["passed"] else 1
 

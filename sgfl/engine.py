@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
+from .extract import PATTERNS, parse_money
 from .models import (NUMERIC_FIELDS, REQUIRED_FIELDS, Decision, Extracted, LoanFile,
                      Provenance, RuleHit, ytd_months)
 
@@ -39,9 +40,29 @@ def verify_provenance(ex: Extracted, pages: dict[tuple[str, int], str]) -> Optio
     return None
 
 
+def verify_label(ex: Extracted, doc_types: dict[tuple[str, int], str]) -> Optional[str]:
+    """PROV-002: the quote must be this field's labeled line, not another number on the page."""
+    p = ex.provenance
+    cited_type = doc_types.get((p.doc_id, p.page))
+    for doc_type, pat in PATTERNS[ex.name]:
+        if doc_type != cited_type:
+            continue
+        m = re.search(pat, p.quote)
+        if m:
+            raw = m.group(1)
+            same = (abs(parse_money(raw) - float(ex.value)) < 0.005 if ex.name in NUMERIC_FIELDS
+                    else raw == str(ex.value))
+            return None if same else f"labeled value {raw} != {ex.value}"
+    expected = {d for d, _ in PATTERNS[ex.name]}
+    if cited_type not in expected:
+        return f"cited {cited_type} page, expected {'/'.join(sorted(expected))}"
+    return f"quote lacks {ex.name} label: {p.quote.strip()[:40]!r}"
+
+
 class RuleEngine:
-    def __init__(self, rules: Optional[dict] = None):
+    def __init__(self, rules: Optional[dict] = None, label_check: bool = True):
         self.r = rules or load_rules()
+        self.label_check = label_check
 
     def _hit(self, rid: str, ok: bool, detail: str) -> RuleHit:
         return RuleHit(rid, ok, detail, self.r[rid]["citation"])
@@ -58,6 +79,14 @@ class RuleEngine:
             trace.append(self._hit("PROV-001", not bad, "; ".join(f"{f}: {w}" for f, w in bad.items()) or "all grounded"))
             if bad:
                 return Decision(loan.loan_id, "REFER", None, None, trace)
+            if self.label_check:
+                types = {(pg.doc_id, pg.page): pg.doc_type for pg in loan.pages}
+                bad = {f: verify_label(fields[f], types) for f in REQUIRED_FIELDS}
+                bad = {f: why for f, why in bad.items() if why}
+                trace.append(self._hit("PROV-002", not bad,
+                                       "; ".join(f"{f}: {w}" for f, w in bad.items()) or "labels match"))
+                if bad:
+                    return Decision(loan.loan_id, "REFER", None, None, trace)
         elif any(fields[f].value is None for f in REQUIRED_FIELDS):
             trace.append(self._hit("PROV-001", False, "missing value"))
             return Decision(loan.loan_id, "REFER", None, None, trace)

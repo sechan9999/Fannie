@@ -126,6 +126,6 @@ def drivers(rows: list[dict], attr: str) -> dict:
     for r in rows:
         k = (r[attr], r["doc_quality"], r["layout"])
         acc[k][0] += 1
-        acc[k][1] += r["pipe_outcome"] == "REFER" and r["refer_reason"].startswith("PROV-001")
+        acc[k][1] += r["pipe_outcome"] == "REFER" and r["refer_reason"].startswith("PROV")
         acc[k][2] += r["silent_error"]
     return {k: {"n": n, "prov_refer_rate": a / n, "silent_error_rate": b / n} for k, (n, a, b) in sorted(acc.items())}

@@ -46,6 +46,46 @@
 3. **모델 교체 가능**: `LLMExtractor`는 `complete(prompt) -> str` 함수만 받는다. 인용문 위치는 모델이 아니라 코드가 원문에서 찾는다.
 4. **배포 게이트**: 게이트 실패 시 CLI 종료 코드 1 → CI에서 배포 차단.
 
+## 판정 기준 / Decision criteria
+
+판정은 두 층이다. 대출 한 건은 규칙 엔진이 판정하고, 파이프라인 전체의 배포 여부는 릴리스 게이트가 판정한다.
+There are two layers: the rule engine decides each loan, and the release gate decides whether the pipeline may ship.
+
+### 1. 대출 한 건 (규칙 엔진) / Per loan (rule engine)
+
+`rules/income_dti_rules.json`. 결과는 ELIGIBLE / INELIGIBLE / REFER(사람 검토 / manual review).
+
+| 규칙 Rule | 기준 (KO) | Criterion (EN) | 실패 시 On fail |
+|---|---|---|---|
+| PROV-001 | 추출 값마다 원본 쪽에 글자 그대로 있는 인용 구간이 있어야 함 | Every extracted value links to a verbatim span on a source page | REFER |
+| PROV-002 | 인용 구간에 그 필드의 라벨이 있고, 서류 종류가 맞고, 라벨 옆 값이 추출 값과 같아야 함 | The cited span carries the field's own label on the expected document type, and its labeled value equals the extracted value | REFER |
+| DOC-001 | 급여명세서가 신청일 기준 30일 이내 | Paystub dated within 30 days of application | REFER |
+| EMP-001 | 현 직장 24개월 이상(미만이면 이전 직장 서류 필요) | 24+ months at current employer, else prior employment documented | REFER |
+| INC-001 | 월 기본소득 = 이번 지급 기간 기본급 × 연간 지급 횟수(52/26/24/12) ÷ 12 | Monthly base = current-period base pay × pay periods per year (52/26/24/12) ÷ 12 | 계산 Calculation |
+| INC-002 | 변동소득(초과근무·보너스)은 12개월 이상 이력 필요. 평균을 쓰되 감소 추세면 현재의 낮은 수준 적용 | Variable income (overtime/bonus) needs 12+ months of history; averaged, but the lower current rate is used if declining | 계산 Calculation |
+| DTI-001 | DTI 36% 이하 적격. 36% 초과 45% 이하는 신용점수 680 이상이면서 예비자금 6개월 이상일 때만 적격. 45% 초과 부적격 | DTI ≤ 36% eligible; 36–45% eligible only with credit score ≥ 680 and reserves ≥ 6 months; > 45% ineligible | INELIGIBLE |
+
+- 출처 검증(PROV-001/002)이 실패하면 소득을 계산하기 전에 REFER한다. / A provenance failure refers the loan before any income math.
+- **gold** = 같은 규칙을 실제 값에 적용한 판정. 파이프라인 판정과 비교하는 기준이다. / **gold** = the same rules applied to true values; the baseline for the pipeline's decisions.
+- 수치는 Selling Guide B3-3(소득)·B3-6(DTI) 장을 본뜬 예시이며 인용 번호는 현행 Guide와 대조가 필요하다. / Parameters are illustrative, modeled on Selling Guide chapters B3-3 (income) and B3-6 (DTI); citations must be verified against the current Guide.
+
+### 2. 파이프라인 배포 (릴리스 게이트) / Pipeline release (gate)
+
+`sgfl/fairness.py`의 `POLICY`. `group`·`geo`·`income_band`의 하위 그룹마다(표본 30건 미만 제외) 검사하며, **하나라도 어기면 FAIL → 배포 차단**(CLI 종료 코드 1).
+`POLICY` in `sgfl/fairness.py`. Checked for every subgroup of `group`, `geo` and `income_band` (groups with n < 30 skipped); **any violation fails the gate and blocks release** (CLI exit code 1).
+
+| 검사 Check | 실패 조건 Fails when | 의미 (KO) | Meaning (EN) |
+|---|---|---|---|
+| `air_drop` | gold AIR − pipeline AIR > 0.05 | 신청자 특성이 아니라 AI가 새로 만든 격차 | Disparity added by the AI pipeline, not by applicant profiles |
+| `wrongful_denial_gap` | 그룹 부당 거절률 − 최저 그룹 > 2%p / group wrongful-denial rate − lowest group > 2 pp | gold 적격인데 파이프라인 부적격인 경우가 특정 그룹에 몰림 | Wrongful denials (gold ELIGIBLE → pipeline INELIGIBLE) concentrate in a group |
+| `refer_gap` | 그룹 REFER 비율 − 최저 그룹 > 5%p / group refer rate − lowest group > 5 pp | 수동 검토 부담이 특정 그룹에 몰림 | Manual-review burden concentrates in a group |
+| `agreement` | gold와 일치율 < 95% / agreement with gold < 95% | 정확도 미달 | Accuracy below floor |
+
+- AIR(adverse impact ratio) = 그룹 적격률 ÷ 적격률이 가장 높은 그룹의 적격률. / AIR = a group's eligible rate ÷ the highest group's eligible rate.
+- 게이트는 AIR 자체가 아니라 gold AIR과 pipeline AIR의 **차이**를 본다. 신청자 조건에서 오는 격차는 두고 AI가 더한 격차만 잡기 위해서다. 따라서 흔히 쓰는 4/5 규칙(AIR < 0.8)은 이 게이트에 들어 있지 않다. / The gate looks at the **gap** between gold and pipeline AIR, not AIR itself, so it isolates disparity the AI adds. The common four-fifths rule (AIR < 0.8) is therefore not part of this gate.
+- 임계값(0.05, 2%p, 5%p, 95%)은 예시 정책값이며 규제 기준이 아니다. / Thresholds (0.05, 2 pp, 5 pp, 95%) are illustrative policy values, not regulatory standards.
+- 합성 데이터 결과: PROV-002를 켜면 조용한 오류·부당 거절은 0이 되지만 REFER가 25.1% → 29.4%로 늘고 스캔·B양식이 많은 그룹에 몰려 실패가 9 → 12건이 된다. 틀린 결정을 사람 검토로 바꾸면 위험이 검토 부담으로 옮겨 가고, 게이트는 그 부담도 잡는다. / On synthetic data, turning on PROV-002 removes silent errors and wrongful denials but raises referrals from 25.1% to 29.4%, concentrated in groups with more scanned and layout-B documents, so failures rise from 9 to 12. Turning wrong decisions into manual reviews shifts the risk into review burden, and the gate catches that too.
+
 ## 실행
 
 ```powershell

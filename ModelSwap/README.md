@@ -1,6 +1,6 @@
 # ModelSwap — 모델 교체 가능한 설계 × 빠른 평가기
 
-예측 노트 7번 시제품. "새 모델로 바꿔도 되는가"를 정답 질문 세트(golden set)로 하루가 아니라 몇 초~몇 분 안에 판정한다.
+예측 노트 7번 시제품. 같은 저장소의 [SGFairLending](../README.md) (1번 × 5번), [FraudLens](../FraudLens/README.md) (2번 × 3번), [AIDisclosure](../AIDisclosure/README.md) (4번 × 6번)와 짝을 이룬다. "새 모델로 바꿔도 되는가"를 정답 질문 세트(golden set)로 하루가 아니라 몇 초~몇 분 안에 판정한다.
 
 **라이브 데모:** https://sechan9999.github.io/Fannie/modelswap/
 

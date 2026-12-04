@@ -1,6 +1,20 @@
 # SGFairLending — Selling Guide 규칙 엔진 × 공정 대출 평가
 
-> 이 저장소의 프로젝트: **SGFairLending** (이 문서, 예측 노트 1번 × 5번) · **[FraudLens](FraudLens/README.md)** (2번 × 3번: 출처 추적형 서류 처리 × 포트폴리오 사기 탐지, 조사관 앱 포함) · **[AIDisclosure](AIDisclosure/README.md)** (4번 × 6번: 대출 기관 AI 공개 검토 × GenAI 감사 기록 계층, 검토자 앱 포함)
+## 이 저장소의 프로젝트 (예측 노트 1–7번)
+
+모든 앱은 합성 데이터로 동작하며 `main` 푸시마다 `.github/workflows/pages.yml`이 테스트 후 GitHub Pages로 다시 배포한다. 전체 목록: https://sechan9999.github.io/Fannie/
+
+| 번호 | 예측 노트 아이디어 | 프로젝트 | 라이브 데모 |
+|---|---|---|---|
+| 1 | Selling Guide를 실행 가능한 규칙으로 | **SGFairLending** (이 문서, 1 × 5) | [https://sechan9999.github.io/Fannie/sgfairlending/](https://sechan9999.github.io/Fannie/sgfairlending/) |
+| 2 | 출처 추적형 서류 처리 | [FraudLens](FraudLens/README.md) (2 × 3) | [https://sechan9999.github.io/Fannie/fraudlens/](https://sechan9999.github.io/Fannie/fraudlens/) |
+| 3 | 대출 포트폴리오 단위 사기 탐지 에이전트 | [FraudLens](FraudLens/README.md) (2 × 3) | [https://sechan9999.github.io/Fannie/fraudlens/](https://sechan9999.github.io/Fannie/fraudlens/) |
+| 4 | 대출 기관 AI 공개 내용 검토 도우미 | [AIDisclosure](AIDisclosure/README.md) (4 × 6) | [https://sechan9999.github.io/Fannie/aidisclosure/](https://sechan9999.github.io/Fannie/aidisclosure/) |
+| 5 | 공정 대출 평가 체계 | **SGFairLending** (이 문서, 1 × 5) | [https://sechan9999.github.io/Fannie/sgfairlending/](https://sechan9999.github.io/Fannie/sgfairlending/) |
+| 6 | GenAI 감사 기록 계층 | [AIDisclosure](AIDisclosure/README.md) (4 × 6) | [https://sechan9999.github.io/Fannie/aidisclosure/](https://sechan9999.github.io/Fannie/aidisclosure/) |
+| 7 | 모델 교체 가능한 설계 × 빠른 평가기 | [ModelSwap](ModelSwap/README.md) (7) | [https://sechan9999.github.io/Fannie/modelswap/](https://sechan9999.github.io/Fannie/modelswap/) |
+
+---
 
 **라이브 데모:** https://sechan9999.github.io/Fannie/sgfairlending/ (세 파이프라인 비교 릴리스 게이트 + 대출별 규칙 추적·출처 구간 탐색기, 로컬 생성: `python -m sgfl site --out site`)
 

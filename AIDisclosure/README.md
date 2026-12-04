@@ -1,5 +1,7 @@
 # AIDisclosure — 대출 기관 AI 공개 검토 도우미 × GenAI 감사 기록 계층
 
+**한국어** | [English](README.en.md)
+
 예측 노트 4번(대출 기관 AI 공개 내용 검토 도우미)과 6번(GenAI 감사 기록 계층)을 하나로 묶은 시제품. 같은 저장소의 [SGFairLending](../README.md) (1번 × 5번), [FraudLens](../FraudLens/README.md) (2번 × 3번)와 짝을 이룬다.
 
 > 에이전트가 대출 기관의 AI 사용 공개 문서를 읽고 기준별로 점검한다. 모든 단계, 즉 모델 호출(프롬프트·출력·모델 버전), 규칙 평가, 사람의 수정, 최종 판정은 **해시 사슬로 묶인 추가 전용 감사 기록**에 남는다. 감사 요청이 오면 기록만으로 판정을 다시 만들어 낼 수 있는지 버튼 하나로 확인한다.
@@ -25,6 +27,7 @@
 | `aidr/audit.py` | 해시 사슬 이벤트 기록, 내용 주소 blob 저장, 변조 검사 |
 | `aidr/review.py` | 에이전트 검토 실행, 이벤트에서 상태 도출, 수정·판정 규칙, 재구성 |
 | `aidr/server.py`, `app/index.html` | 검토자 앱 (표준 라이브러리 HTTP 서버) |
+| `aidr/static_export.py`, `app/static-api.js` | 서버 없는 정적 빌드 (GitHub Pages) |
 | `aidr/metrics.py` | 재구성 가능 비율, 에이전트 결과와 합성 정답 비교 |
 
 ## 점검 결과 상태

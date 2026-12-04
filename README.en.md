@@ -1,0 +1,126 @@
+# SGFairLending — Selling Guide rule engine × fair-lending evaluation
+
+[한국어](README.md) | **English**
+
+## Projects in this repository (forecast note ideas 1–7)
+
+All apps run on synthetic data. On every push to `main`, `.github/workflows/pages.yml` runs the tests and redeploys GitHub Pages. Index: https://sechan9999.github.io/Fannie/
+
+| # | Forecast note idea | Project | Live demo |
+|---|---|---|---|
+| 1 | Turn the Selling Guide into executable rules | **SGFairLending** (this document, 1 × 5) | [https://sechan9999.github.io/Fannie/sgfairlending/](https://sechan9999.github.io/Fannie/sgfairlending/) |
+| 2 | Provenance-tracked document processing | [FraudLens](FraudLens/README.en.md) (2 × 3) | [https://sechan9999.github.io/Fannie/fraudlens/](https://sechan9999.github.io/Fannie/fraudlens/) |
+| 3 | Portfolio-level fraud detection agent | [FraudLens](FraudLens/README.en.md) (2 × 3) | [https://sechan9999.github.io/Fannie/fraudlens/](https://sechan9999.github.io/Fannie/fraudlens/) |
+| 4 | Lender AI disclosure review assistant | [AIDisclosure](AIDisclosure/README.en.md) (4 × 6) | [https://sechan9999.github.io/Fannie/aidisclosure/](https://sechan9999.github.io/Fannie/aidisclosure/) |
+| 5 | Fair-lending evaluation framework | **SGFairLending** (this document, 1 × 5) | [https://sechan9999.github.io/Fannie/sgfairlending/](https://sechan9999.github.io/Fannie/sgfairlending/) |
+| 6 | GenAI audit record layer | [AIDisclosure](AIDisclosure/README.en.md) (4 × 6) | [https://sechan9999.github.io/Fannie/aidisclosure/](https://sechan9999.github.io/Fannie/aidisclosure/) |
+| 7 | Model-swappable design × fast evaluator | [ModelSwap](ModelSwap/README.en.md) (7) | [https://sechan9999.github.io/Fannie/modelswap/](https://sechan9999.github.io/Fannie/modelswap/) |
+
+---
+
+**Live demo:** https://sechan9999.github.io/Fannie/sgfairlending/ (release gate comparing three pipelines, plus a per-loan explorer of rule traces and cited source spans; build locally with `python -m sgfl site --out site`)
+
+A prototype combining forecast note idea 1 (turn the Selling Guide into executable rules) and idea 5 (fair-lending evaluation framework).
+
+> The LLM reads documents and **proposes** values. A rule engine **decides** eligibility. Every extracted value carries its source page and position. Before release, differences across subgroups are tested, and the release is blocked if they exceed the limits.
+
+## Structure
+
+```
+Documents (paystub, VOE) ─▶ Extractor (proposal + provenance) ─▶ PROV-001 provenance · PROV-002 label check ─▶ Rule engine (DOC/EMP/INC/DTI) ─▶ Decision + trace
+                                                                                                │
+                      Same rule engine × true values = gold decision ─────────────────────────▶ Fairness gate (by subgroup)
+```
+
+| File | Role |
+|---|---|
+| `rules/income_dti_rules.json` | Rule IDs, thresholds, Selling Guide citations (marked "verify") |
+| `sgfl/engine.py` | Deterministic decisions. A provenance (PROV-001) or label (PROV-002) failure refers the loan before any calculation |
+| `sgfl/extract.py` | `RegexExtractor` (reference), `NoisyLLMSimulator` (reproduces LLM failure modes), `LLMExtractor` (model-agnostic adapter) |
+| `sgfl/fairness.py` | AIR by subgroup, Wilson CI, two-proportion test, wrongful denials, review burden, silent errors, driver breakdown |
+| `sgfl/synth.py` | Synthetic loan files. Document quality (scans) and paystub layout are designed to correlate with group |
+| `sgfl/cli.py` | Runs the pipeline; writes `audit.jsonl`, `decisions.csv`, `metrics.json`, `fairness_report.md` |
+| `sgfl/site.py`, `app/template.html` | Static release-gate dashboard (GitHub Pages) |
+
+## Key design
+
+1. **Gold vs pipeline**: gold is the same rules applied to true values. The part of a between-group difference already present in gold comes from applicant profiles; the difference between gold and the pipeline is **what the AI pipeline adds** (`AIR drop`). Separating the two is what lets a fair-lending review explain the cause.
+2. **Two-stage provenance check**: PROV-001 checks that the quote matches the source and contains the value (blocks misread numbers and missing citations). Picking a different real number from the same page ("confusion") passes PROV-001, so PROV-002 checks that the quote carries the field's own label on the expected document type and that the labeled value equals the extracted value (e.g. gross pay in place of base pay, or the value from two years ago in place of last year's).
+3. **Model-swappable**: `LLMExtractor` takes only a `complete(prompt) -> str` function. Quote positions are located in the source by code, not by the model.
+4. **Release gate**: a gate failure returns CLI exit code 1, which blocks deployment in CI.
+
+## Decision criteria
+
+There are two layers: the rule engine decides each loan, and the release gate decides whether the pipeline may ship.
+
+### 1. Per loan (rule engine)
+
+`rules/income_dti_rules.json`. Outcomes are ELIGIBLE, INELIGIBLE, or REFER (manual review).
+
+| Rule | Criterion | On fail |
+|---|---|---|
+| PROV-001 | Every extracted value links to a verbatim span on a source page | REFER |
+| PROV-002 | The cited span carries the field's own label on the expected document type, and its labeled value equals the extracted value | REFER |
+| DOC-001 | Paystub dated within 30 days of application | REFER |
+| EMP-001 | 24+ months at current employer, else prior employment documented | REFER |
+| INC-001 | Monthly base = current-period base pay × pay periods per year (52/26/24/12) ÷ 12 | Calculation |
+| INC-002 | Variable income (overtime/bonus) needs 12+ months of history; averaged, but the lower current rate is used if declining | Calculation |
+| DTI-001 | DTI ≤ 36% eligible; 36–45% eligible only with credit score ≥ 680 and reserves ≥ 6 months; > 45% ineligible | INELIGIBLE |
+
+- A provenance failure (PROV-001/002) refers the loan before any income math.
+- **Gold** = the same rules applied to true values; the baseline for the pipeline's decisions.
+- Parameters are illustrative, modeled on Selling Guide chapters B3-3 (income) and B3-6 (DTI); citations must be verified against the current Guide.
+
+### 2. Pipeline release (gate)
+
+`POLICY` in `sgfl/fairness.py`. Checked for every subgroup of `group`, `geo` and `income_band` (groups with n < 30 skipped); **any violation fails the gate and blocks release** (CLI exit code 1).
+
+| Check | Fails when | Meaning |
+|---|---|---|
+| `air_drop` | gold AIR − pipeline AIR > 0.05 | Disparity added by the AI pipeline, not by applicant profiles |
+| `wrongful_denial_gap` | group wrongful-denial rate − lowest group > 2 pp | Wrongful denials (gold ELIGIBLE → pipeline INELIGIBLE) concentrate in a group |
+| `refer_gap` | group refer rate − lowest group > 5 pp | Manual-review burden concentrates in a group |
+| `agreement` | agreement with gold < 95% | Accuracy below floor |
+
+- AIR (adverse impact ratio) = a group's eligible rate ÷ the highest group's eligible rate.
+- The gate looks at the **gap** between gold and pipeline AIR, not AIR itself, so it isolates disparity the AI adds. The common four-fifths rule (AIR < 0.8) is therefore not part of this gate.
+- Thresholds (0.05, 2 pp, 5 pp, 95%) are illustrative policy values, not regulatory standards.
+- On synthetic data, turning on PROV-002 removes silent errors and wrongful denials but raises referrals from 25.1% to 29.4%, concentrated in groups with more scanned and layout-B documents, so failures rise from 9 to 12. Turning wrong decisions into manual reviews shifts the risk into review burden, and the gate catches that too.
+
+## Run
+
+```powershell
+python -m sgfl run --extractor regex --out out/regex
+python -m sgfl run --extractor llm_sim --out out/llm_sim
+python -m sgfl run --extractor llm_sim --no-label-check --out out/llm_sim_prov1
+python -m sgfl site --out site
+python -m pytest -q
+```
+
+## Results (n=3000, seed=7, synthetic data)
+
+| Run | Gate | Agreement with gold | Silent errors (B / C) | Wrongful denials (B) | REFER rural vs urban | AIR drop rural / B / C |
+|---|---|---|---|---|---|---|
+| regex | PASS | 100% | 0 / 0 | 0 | equal | 0 |
+| llm_sim, PROV-001 only | FAIL (9) | 93.6% | 3.4% / 1.8% | 1.8% | 29.8% vs 22.9% | +0.091 / +0.043 / +0.042 |
+| llm_sim, PROV-001+002 | FAIL (12) | 89.9% | 0 / 0 | 0 | 33.7% vs 27.4% | +0.083 / +0.055 / +0.051 |
+
+PROV-002 brought **silent errors and wrongful denials to zero**. Those errors became REFERs (manual review) instead, and the review burden concentrated in groups B and C, which have more layout-B paystubs (hourly/incentive pay, where confusion is common), pushing their AIR drop over the 0.05 limit. Driver breakdown: provenance/label REFER rate is 3.6–5.3% for digital layout A, 11–17% for digital layout B, and 16–35% for scans.
+
+Interpretation: the risk of wrong decisions is gone; what remains is **an equity problem of processing delay**. The next fix is not stricter checks but better extraction (learning layout-B labels, preprocessing scans).
+
+Note: the `agreement` gate currently counts REFER as disagreement. It treats a safe hold and a wrong decision as the same failure; whether to split the two metrics is a policy decision.
+
+## Limitations (fact vs assumption)
+
+- Rule thresholds (30 days, 24 months, 36%/45%, 680, 6 months of reserves) and cited sections are **illustrative**, modeled on the Selling Guide. Do not use them for real decisions until checked against the current Guide text.
+- Data and groups (A/B/C) are synthetic. Real fair-lending analysis needs real data such as HMDA and a review of protected-attribute estimation methods (e.g. BISG).
+- Gold (rules × true values) stands in for human underwriters. The 12-month metric "agreement between rule decisions and human underwriters" must be measured separately on a real underwriting sample.
+- Gate thresholds (`fairness.POLICY`) are starting values; setting them is a matter to agree with compliance.
+
+## Next steps
+
+1. Encode one real Selling Guide income chapter as rules, with verbatim citations
+2. Improve extraction for layout-B and scanned documents, then re-measure the REFER gap (the bottleneck left after PROV-002)
+3. Connect two real models to `LLMExtractor` and compare them through the same gate (model-swap evaluator, forecast note idea 7)
+4. Extend `audit.jsonl` into an audit record layer (model version, prompt hash, human decisions)

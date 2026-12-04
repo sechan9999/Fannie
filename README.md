@@ -1,5 +1,7 @@
 # SGFairLending — Selling Guide 규칙 엔진 × 공정 대출 평가
 
+**한국어** | [English](README.en.md)
+
 ## 이 저장소의 프로젝트 (예측 노트 1–7번)
 
 모든 앱은 합성 데이터로 동작하며 `main` 푸시마다 `.github/workflows/pages.yml`이 테스트 후 GitHub Pages로 다시 배포한다. 전체 목록: https://sechan9999.github.io/Fannie/
@@ -38,6 +40,7 @@
 | `sgfl/fairness.py` | 집단별 AIR, Wilson CI, 2비율 검정, 오거절·검토 부담·조용한 오류, 원인 분해 |
 | `sgfl/synth.py` | 합성 대출 파일. 서류 품질(스캔)과 급여명세 양식이 집단과 상관되도록 설계 |
 | `sgfl/cli.py` | 실행, `audit.jsonl`·`decisions.csv`·`metrics.json`·`fairness_report.md` 출력 |
+| `sgfl/site.py`, `app/template.html` | 정적 릴리스 게이트 대시보드 (GitHub Pages) |
 
 ## 핵심 설계
 
@@ -92,6 +95,7 @@ There are two layers: the rule engine decides each loan, and the release gate de
 python -m sgfl run --extractor regex --out out/regex
 python -m sgfl run --extractor llm_sim --out out/llm_sim
 python -m sgfl run --extractor llm_sim --no-label-check --out out/llm_sim_prov1
+python -m sgfl site --out site
 python -m pytest -q
 ```
 

@@ -1,0 +1,41 @@
+{
+  "version": "0.1.0",
+  "disclaimer": "Illustrative parameters modeled on the Fannie Mae Selling Guide income (B3-3) and DTI (B3-6) chapters. Citations are placeholders to be verified against the current Guide before any real use.",
+  "rules": {
+    "PROV-001": {
+      "title": "Every extracted value must link to a verbatim span on a source page",
+      "citation": "Internal control (audit traceability)",
+      "on_fail": "REFER"
+    },
+    "DOC-001": {
+      "title": "Paystub dated no earlier than N days before application",
+      "citation": "Selling Guide B3-3.1-02 (verify)",
+      "max_days": 30,
+      "on_fail": "REFER"
+    },
+    "EMP-001": {
+      "title": "Two-year employment history at current employer, else document prior employment",
+      "citation": "Selling Guide B3-3.1-01 (verify)",
+      "min_months": 24,
+      "on_fail": "REFER"
+    },
+    "INC-001": {
+      "title": "Base income = current-period base pay x pay periods per year / 12",
+      "citation": "Selling Guide B3-3.1-01 (verify)",
+      "periods_per_year": {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12}
+    },
+    "INC-002": {
+      "title": "Variable income (overtime/bonus) needs >= 12 months history; average history; use current lower rate if declining",
+      "citation": "Selling Guide B3-3.1-01 (verify)",
+      "min_history_months": 12
+    },
+    "DTI-001": {
+      "title": "DTI ceiling with compensating factors band",
+      "citation": "Selling Guide B3-6-02 / Eligibility Matrix (verify)",
+      "max_dti_standard": 0.36,
+      "max_dti_with_factors": 0.45,
+      "factor_min_credit_score": 680,
+      "factor_min_reserves_months": 6
+    }
+  }
+}

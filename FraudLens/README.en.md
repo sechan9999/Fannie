@@ -85,6 +85,49 @@ python -m fraudlens score decisions.json --truth out/truth.json
 
 Open `out/app.html` in a browser (no server needed). Decisions are stored in the browser's localStorage, and "Export decisions" downloads `decisions.json`. `truth.json` is for evaluation only and is never included in the app (checked by a test).
 
+## Synthetic data (seed=7, 1,588 loans)
+
+With the `python -m fraudlens build` defaults (`--seed 7 --n 1400`) the generator makes **1,588 loans**. Each has three pages (loan application summary, paystub, appraisal summary), so **4,764 pages** in all. Loans are spread over 12 lenders (LND01–LND12), 121–146 each, with application dates from 2026-01-15 to 12-17. The figures below are counted directly from `generate(7, 1400)` in `fraudlens/synth.py`.
+
+**Composition**
+
+| Set | Loans | What it is |
+|---|---|---|
+| Background loans | 1,400 | random profiles |
+| 13 fraud rings | 60 (3.8%) | fake employer: 4 rings, 22 loans · occupancy fraud: 4 rings, 12 · appraisal inflation: 2 rings, 16 · reused paystub template: 3 rings, 10. Rings have 3–9 loans, each split over 3–5 lenders |
+| Benign look-alikes | 128 (8.1%) | small real employers missing from the registry 32 · relocation (two primary residences 7–9 months apart) 24 · refinance (same address twice) 24 · honest but high-valuing appraisers 36 · large-employer staff on a union pay scale with identical paystubs 12 |
+
+Look-alikes outnumber fraud loans two to one on purpose, so simple rules produce false positives.
+
+**Categorical variables**
+
+| Variable | Distribution |
+|---|---|
+| Occupancy | Primary Residence 1,360 (85.6%) · Investment Property 228 (14.4%) |
+| Employer in registry | yes 1,268 (79.8%) · no 320 (20.2%) |
+| Document quality | digital 1,285 (80.9%) · scan 303 (19.1%) |
+| Employer type | six large employers 39.5% · small employers 60.5% |
+| Distinct entities | borrowers 1,556 · employers 303 · appraisers 122 · property addresses 1,576 |
+
+**Numeric variables**
+
+| Variable | Mean | SD | Min | 25% | Median | 75% | Max |
+|---|---|---|---|---|---|---|---|
+| Loan amount ($) | 303,380 | 85,180 | 150,000 | 232,000 | 301,000 | 379,000 | 450,000 |
+| AVM value ($) | 380,304 | 110,029 | 168,000 | 290,250 | 373,500 | 474,000 | 634,000 |
+| Appraised value ($) | 382,219 | 112,080 | 154,000 | 292,250 | 376,000 | 473,000 | 711,000 |
+| Appraised / AVM | 1.006 | 0.060 | 0.818 | 0.969 | 1.003 | 1.040 | 1.390 |
+| Loan / AVM (LTV) | 0.802 | 0.057 | 0.700 | 0.753 | 0.802 | 0.851 | 0.901 |
+| Biweekly base pay ($) | 3,225 | 1,180 | 764 | 2,376 | 3,023 | 3,815 | 8,825 |
+| Annualized base pay ($) | 83,842 | 30,689 | 19,862 | 61,763 | 78,592 | 99,178 | 229,454 |
+| YTD gross ($) | 34,882 | 24,190 | 195 | 16,105 | 31,301 | 48,735 | 156,254 |
+| Paystub age (days) | 14.3 | 6.7 | 3 | 9 | 14 | 20 | 25 |
+
+- 24 loans have an appraised value above AVM × 1.15. They mix the 16 appraisal-ring loans (AVM × 1.2–1.4) with some honest ones, so a single loan cannot tell them apart.
+- Fake-employer ring loans have base pay inflated 1.6–2.2× over normal.
+
+**Extraction** (`extract_all`, seed 11): 17 facts per loan (14 extracted from documents plus 3 system records), 26,996 in all. CONFIRMED 26,505 (98.2%) · ESTIMATED 256 (0.9%) · UNSUPPORTED 235 (0.9%). Counting document-extracted values only, the unsupported share is 2.2% (results table below).
+
 ## Results (seed=7, 1,588 loans, 12 lenders, synthetic data)
 
 | Metric | Value |

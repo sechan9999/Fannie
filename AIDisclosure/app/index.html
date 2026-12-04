@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Disclosure Review Desk</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb; --accent:#2f4fa8;
+          --ok:#127a46; --ok-bg:#e6f4ec; --rev:#8a5a00; --rev-bg:#fdf3dc; --bad:#b42318; --bad-bg:#fdecea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:20px; padding:10px 20px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; } .sub { color:var(--muted); font-size:12px; }
+  .stats { display:flex; gap:18px; margin-left:auto; }
+  .stat b { display:block; font-size:17px; font-variant-numeric:tabular-nums; } .stat span { color:var(--muted); font-size:12px; }
+  input, select, textarea, button { font:inherit; border:1px solid var(--line); border-radius:6px; padding:5px 9px; background:var(--panel); }
+  button { cursor:pointer; } button:hover { border-color:var(--accent); } button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  main { display:grid; grid-template-columns:250px 1fr 460px; height:calc(100vh - 60px); }
+  .col { overflow:auto; border-right:1px solid var(--line); }
+  .item { padding:10px 12px; border-bottom:1px solid var(--line); background:var(--panel); cursor:pointer; }
+  .item:hover { background:#f0f3fa; } .item.sel { box-shadow:inset 3px 0 0 var(--accent); background:#eef2fb; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:5px; }
+  .chip { font-size:11px; padding:1px 7px; border-radius:10px; background:#eef0f4; color:#3a4254; white-space:nowrap; }
+  .PASS, .SATISFACTORY, .CONFIRMED { background:var(--ok-bg); color:var(--ok); }
+  .REVIEW, .REQUEST_INFO, .ESTIMATED, .MISSED { background:var(--rev-bg); color:var(--rev); }
+  .GAP, .DEFICIENCIES, .UNSUPPORTED { background:var(--bad-bg); color:var(--bad); }
+  .pad { padding:14px 18px; }
+  h2 { font-size:18px; margin:0 0 4px; } h3 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:18px 0 8px; }
+  .sys { background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-bottom:12px; }
+  .sys > .hd { padding:8px 12px; border-bottom:1px solid var(--line); font-weight:600; }
+  .f { padding:8px 12px; border-bottom:1px solid #f0f1f4; } .f:last-child { border-bottom:0; }
+  .f .row { display:flex; gap:8px; align-items:center; } .f .t { flex:1; }
+  .reason { color:var(--muted); font-size:12.5px; margin-top:2px; }
+  .ev { font-family:ui-monospace,Consolas,monospace; font-size:12px; margin-top:4px; cursor:pointer; color:#344054; }
+  .ev:hover { text-decoration:underline; }
+  .hist { font-size:12px; color:#1f5fbf; margin-top:3px; }
+  .ovr { display:none; gap:6px; margin-top:6px; flex-wrap:wrap; } .ovr.on { display:flex; } .ovr input { flex:1; min-width:200px; }
+  .link { color:var(--accent); cursor:pointer; font-size:12px; border:0; background:none; padding:0; }
+  .doc { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; white-space:pre-wrap; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  mark { background:#ffe58a; }
+  .tabs { display:flex; gap:4px; padding:10px 14px 0; border-bottom:1px solid var(--line); background:var(--bg); position:sticky; top:0; }
+  .tab { border:1px solid var(--line); border-bottom:0; border-radius:6px 6px 0 0; padding:6px 12px; cursor:pointer; background:#eef0f4; }
+  .tab.on { background:var(--panel); font-weight:600; }
+  .evt { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:7px 10px; margin-bottom:6px; font-size:12.5px; }
+  .evt .h { font-family:ui-monospace,Consolas,monospace; color:var(--muted); font-size:11px; }
+  .evt.click { cursor:pointer; } .evt.click:hover { border-color:var(--accent); }
+  pre.blob { white-space:pre-wrap; font-size:11.5px; background:#f8f9fb; border:1px solid var(--line); border-radius:6px; padding:8px; max-height:260px; overflow:auto; }
+  .msg { border-radius:6px; padding:8px 10px; font-size:13px; margin:8px 0; }
+  .msg.err { background:var(--bad-bg); color:var(--bad); } .msg.ok { background:var(--ok-bg); color:var(--ok); } .msg.warn { background:var(--rev-bg); color:var(--rev); }
+  .step { display:flex; gap:8px; padding:6px 0; border-bottom:1px solid #f0f1f4; font-size:13px; }
+  .step b { width:42px; } .muted { color:var(--muted); } textarea { width:100%; min-height:60px; }
+  .empty { color:var(--muted); padding:40px 20px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>AI Disclosure Review Desk</h1>
+    <div class="sub">Synthetic lender disclosures &middot; every agent step and human decision is written to a hash-chained audit log</div></div>
+  <label class="sub">Reviewer <input id="actor" placeholder="your name" size="14"></label>
+  <div class="stats" id="stats"></div>
+</header>
+<main>
+  <section class="col" id="lenders"></section>
+  <section class="col" id="detail"><div class="empty">Select a lender.</div></section>
+  <section class="col">
+    <div class="tabs"><div class="tab on" data-tab="doc">Document</div><div class="tab" data-tab="audit">Audit trail</div><div class="tab" data-tab="recon">Reconstruct</div></div>
+    <div id="side" class="pad"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async (path, body) => {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+let L = null, tab = "doc", span = null, recon = null, flash = null;
+$("actor").value = localStorage.getItem("aidr:actor") || "";
+$("actor").oninput = () => localStorage.setItem("aidr:actor", $("actor").value);
+const actor = () => $("actor").value.trim();
+
+async function loadStats() {
+  const m = await api("/api/metrics");
+  const rate = m.reconstructable_rate == null ? "-" : (m.reconstructable_rate * 100).toFixed(0) + "%";
+  $("stats").innerHTML = [
+    [m.chain.ok ? "intact" : "BROKEN", "audit chain"],
+    [`${m.determinations}/${m.lenders}`, "lenders decided"],
+    [`${rate}`, `decisions reconstructable (${m.reconstructable}/${m.determinations})`],
+  ].map(([b, s]) => `<div class="stat"><b style="${b === "BROKEN" ? "color:var(--bad)" : ""}">${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+}
+
+async function loadLenders() {
+  const rows = await api("/api/lenders");
+  $("lenders").innerHTML = rows.map(r => `<div class="item ${L && L.lender === r.lender ? "sel" : ""}" data-id="${esc(r.lender)}">
+    <b>${esc(r.lender)}</b> <span class="muted">&middot; ${r.systems} systems</span>
+    <div class="chips">${r.open.GAP ? `<span class="chip GAP">${r.open.GAP} gap</span>` : ""}
+      ${r.open.REVIEW ? `<span class="chip REVIEW">${r.open.REVIEW} to review</span>` : ""}
+      ${r.determination ? `<span class="chip ${r.determination.outcome}">${r.determination.outcome}${r.determination.stale ? " (stale)" : ""}</span>` : `<span class="chip">undecided</span>`}
+      ${r.retained ? "" : `<span class="chip GAP">LLM records not retained</span>`}</div></div>`).join("");
+  $("lenders").querySelectorAll(".item").forEach(el => el.onclick = () => select(el.dataset.id));
+}
+
+async function select(id) { recon = null; span = null; flash = null; L = await api("/api/lender/" + id); await loadLenders(); render(); }
+async function refresh() { if (L) L = await api("/api/lender/" + L.lender); await Promise.all([loadLenders(), loadStats()]); render(); }
+
+function render() { renderDetail(); renderSide(); }
+
+function renderDetail() {
+  if (!L) return;
+  const bySys = {};
+  L.findings.forEach(f => (bySys[f.system_idx] ||= {name: f.system, items: []}).items.push(f));
+  const d = L.determination;
+  $("detail").innerHTML = `<div class="pad">
+    <h2>${esc(L.lender)}</h2>
+    <div class="muted">${L.open.GAP} open gap(s), ${L.open.REVIEW} finding(s) to review &middot; ${L.mode.retain_llm_records ? "LLM prompts/outputs retained" : "LLM prompts/outputs NOT retained (vendor tool)"}</div>
+    ${flash ? `<div class="msg ${flash[0]}">${esc(flash[1])}</div>` : ""}
+    <h3>Determination</h3>
+    ${d ? `<div class="msg ${d.stale ? "warn" : "ok"}">Recorded <b>${esc(d.outcome)}</b> by ${esc(d.actor)} &middot; ${esc(d.ts)}${d.stale ? " &middot; findings changed afterwards: record a new determination" : ""}<br>${esc(d.note)}</div>` : ""}
+    <div class="row" style="display:flex;gap:6px;flex-wrap:wrap">
+      <select id="outcome"><option>DEFICIENCIES</option><option>SATISFACTORY</option><option>REQUEST_INFO</option></select>
+      <input id="dnote" placeholder="Determination note (10+ chars)" style="flex:1;min-width:220px">
+      <button class="primary" id="decide">Record determination</button></div>
+    <div class="muted" style="font-size:12px;margin-top:4px">Server rules: open REVIEW items allow only REQUEST_INFO; open gaps block SATISFACTORY.</div>
+    <h3>Findings</h3>
+    ${Object.entries(bySys).map(([i, s]) => `<div class="sys"><div class="hd">System ${i}: ${esc(s.name)}</div>
+      ${s.items.map(f => `<div class="f">
+        <div class="row"><span class="chip ${f.status}">${f.status}</span><span class="t"><b>${f.check}</b> ${esc(f.title)}</span>
+          ${f.status !== "N/A" ? `<button class="link" data-ovr="${esc(f.id)}">override</button>` : ""}</div>
+        <div class="reason">${esc(f.reason)}</div>
+        ${f.evidence.map((e, k) => `<div class="ev" data-f="${esc(f.id)}" data-k="${k}"><span class="chip ${e.status}">${e.status}</span> ${esc(e.quote || e.field + ": " + (e.value ?? "—"))}${e.note ? ` <span class="muted">(${esc(e.note)})</span>` : ""}</div>`).join("")}
+        ${(f.history || []).map(h => `<div class="hist">${esc(h.from)} → ${esc(h.to)} by ${esc(h.actor)}: ${esc(h.reason)}</div>`).join("")}
+        <div class="ovr" id="ovr-${esc(f.id)}"><select>${["PASS","GAP","REVIEW","N/A"].filter(s => s !== f.status).map(s => `<option>${s}</option>`).join("")}</select>
+          <input placeholder="Reason (10+ chars), e.g. what you checked in the source"><button data-save="${esc(f.id)}">Save</button></div>
+      </div>`).join("")}</div>`).join("")}
+  </div>`;
+  $("decide").onclick = async () => {
+    try { await api("/api/determination", {lender: L.lender, outcome: $("outcome").value, note: $("dnote").value, actor: actor()});
+      flash = ["ok", "Determination recorded in the audit log."]; recon = null; }
+    catch (e) { flash = ["err", e.message]; }
+    await refresh();
+  };
+  document.querySelectorAll("[data-ovr]").forEach(b => b.onclick = () => $("ovr-" + b.dataset.ovr).classList.toggle("on"));
+  document.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
+    const box = $("ovr-" + b.dataset.save);
+    try { await api("/api/review", {lender: L.lender, finding_id: b.dataset.save, to_status: box.querySelector("select").value,
+                                    reason: box.querySelector("input").value, actor: actor()});
+      flash = ["ok", `Override on ${b.dataset.save} recorded.`]; recon = null; }
+    catch (e) { flash = ["err", e.message]; }
+    await refresh();
+  });
+  document.querySelectorAll(".ev").forEach(el => el.onclick = () => {
+    const f = L.findings.find(x => x.id === el.dataset.f), e = f.evidence[+el.dataset.k];
+    span = e.span; tab = "doc"; renderSide();
+  });
+}
+
+function setTab(t) { tab = t; renderSide(); }
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => setTab(t.dataset.tab));
+
+async function renderSide() {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.tab === tab));
+  const el = $("side");
+  if (!L) { el.innerHTML = `<div class="empty">Select a lender.</div>`; return; }
+  if (tab === "doc") {
+    const t = L.doc;
+    el.innerHTML = span ? `<div class="doc">${esc(t.slice(0, span[0]))}<mark id="hl">${esc(t.slice(span[0], span[1]))}</mark>${esc(t.slice(span[1]))}</div>`
+                        : `<div class="doc">${esc(t)}</div>`;
+    if (span) $("hl").scrollIntoView({block: "center"});
+  } else if (tab === "audit") {
+    el.innerHTML = L.timeline.map(e => `<div class="evt ${e.type === "llm_call" ? "click" : ""}" data-seq="${e.seq}">
+      <b>#${e.seq} ${esc(e.type)}</b> &middot; ${esc(e.actor)}<div class="muted">${esc(e.ts)}</div>
+      ${e.type === "llm_call" ? `<div>${esc(e.model_id)} v${esc(e.model_version)} &middot; System ${e.system_idx} &middot; retained: ${e.retained}</div>` : ""}
+      ${e.type === "human_review" ? `<div>${esc(e.finding_id)}: ${esc(e.from_status)} → ${esc(e.to_status)} &middot; ${esc(e.reason)}</div>` : ""}
+      ${e.type === "determination" ? `<div>${esc(e.outcome)} &middot; ${esc(e.note)}</div>` : ""}
+      ${e.type === "check_eval" ? `<div>${e.findings.length} findings &middot; rules v${esc(e.rules_version)}</div>` : ""}
+      <div class="h">hash ${e.hash.slice(0, 16)}… prev ${e.prev_hash.slice(0, 16)}…</div><div class="blobs"></div></div>`).join("");
+    el.querySelectorAll(".evt.click").forEach(div => div.onclick = async () => {
+      const e = L.timeline.find(x => x.seq === +div.dataset.seq);
+      const [p, o] = await Promise.all([api("/api/blob/" + e.prompt_sha), api("/api/blob/" + e.output_sha)]);
+      const show = (label, b) => `<div class="muted" style="margin-top:6px">${label} ${b.sha.slice(0, 12)}…</div>` +
+        (b.retained ? `<pre class="blob">${esc(b.text)}</pre>` : `<div class="msg err">Not retained: only the hash was logged.</div>`);
+      div.querySelector(".blobs").innerHTML = show("Prompt", p) + show("Output", o);
+    });
+  } else {
+    el.innerHTML = `<button class="primary" id="runrec">Reconstruct ${esc(L.lender)} decision from the audit log</button>
+      <div class="muted" style="font-size:12px;margin:6px 0">Replays rules on retained prompts/outputs (no model re-call) and re-applies human overrides.</div>
+      ${recon ? `<div class="msg ${recon.reconstructable ? "ok" : "err"}"><b>${recon.reconstructable ? "Reconstructable" : "Not reconstructable"}</b></div>
+        ${recon.steps.map(s => `<div class="step"><b style="color:${s.ok ? "var(--ok)" : "var(--bad)"}">${s.ok ? "OK" : "FAIL"}</b><div>${esc(s.step)}<div class="muted">${esc(s.detail)}</div></div></div>`).join("")}` : ""}`;
+    $("runrec").onclick = async () => { recon = await api("/api/reconstruct/" + L.lender); renderSide(); };
+  }
+}
+
+Promise.all([loadStats(), loadLenders()]).catch(e => { $("detail").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

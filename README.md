@@ -1,6 +1,6 @@
 # SGFairLending — Selling Guide 규칙 엔진 × 공정 대출 평가
 
-> 이 저장소의 프로젝트: **SGFairLending** (이 문서, 예측 노트 1번 × 5번) · **[FraudLens](FraudLens/README.md)** (2번 × 3번: 출처 추적형 서류 처리 × 포트폴리오 사기 탐지, 조사관 앱 포함)
+> 이 저장소의 프로젝트: **SGFairLending** (이 문서, 예측 노트 1번 × 5번) · **[FraudLens](FraudLens/README.md)** (2번 × 3번: 출처 추적형 서류 처리 × 포트폴리오 사기 탐지, 조사관 앱 포함) · **[AIDisclosure](AIDisclosure/README.md)** (4번 × 6번: 대출 기관 AI 공개 검토 × GenAI 감사 기록 계층, 검토자 앱 포함)
 
 예측 노트 1번(Selling Guide를 실행 가능한 규칙으로)과 5번(공정 대출 평가 체계)을 하나로 묶은 시제품.
 

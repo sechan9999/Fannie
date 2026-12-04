@@ -1,0 +1,23 @@
+{
+  "version": "0.1.0",
+  "disclaimer": "Illustrative review criteria derived from a summary of Fannie Mae's 2026 lender AI governance expectations (inventory, third-party AI held to the same controls, disclosure on request, GenAI record retention). Not the actual requirement text; verify against the current Selling Guide and Lender Letters before use.",
+  "vague_terms": ["periodically", "as needed", "industry standard", "where appropriate", "from time to time", "regularly"],
+  "max_evidence_age_days": 365,
+  "min_retention_years": 3,
+  "checks": {
+    "AI-01": {"title": "Inventory entry is complete", "fields": ["Vendor", "Model Type", "Purpose", "Credit Decision Impact"],
+              "applies": "all"},
+    "AI-02": {"title": "Human oversight for credit-impacting use", "fields": ["Human Oversight"],
+              "applies": "credit_impacting"},
+    "AI-03": {"title": "Validation evidence dated within the last 12 months", "fields": ["Validation"],
+              "applies": "all"},
+    "AI-04": {"title": "Fair lending testing dated within the last 12 months", "fields": ["Fair Lending Testing"],
+              "applies": "credit_impacting"},
+    "AI-05": {"title": "Third-party AI held to the same controls (vendor oversight)", "fields": ["Third-Party Oversight"],
+              "applies": "third_party"},
+    "AI-06": {"title": "GenAI records retained: prompts, outputs and uploaded documents, at least the minimum period",
+              "fields": ["Record Retention"], "applies": "generative"},
+    "AI-07": {"title": "Model change management", "fields": ["Change Management"], "applies": "all"},
+    "AI-08": {"title": "Incident and escalation process", "fields": ["Incident Process"], "applies": "all"}
+  }
+}

@@ -17,48 +17,54 @@ from .synth import generate
 ATTRS = ["group", "geo", "income_band"]
 
 
-def run(n: int, seed: int, extractor_name: str, out: Path, label_check: bool = True) -> dict:
-    out.mkdir(parents=True, exist_ok=True)
+def execute(n: int, seed: int, extractor_name: str, label_check: bool = True):
+    """Run the pipeline in memory. Returns (loans, rows, audit records, fairness report)."""
     loans = generate(n, seed)
     engine, extractor = RuleEngine(label_check=label_check), get_extractor(extractor_name, seed=seed + 1)
-
-    rows = []
-    with (out / "audit.jsonl").open("w", encoding="utf-8") as audit:
-        for loan in loans:
-            gold = engine.decide(loan, truth_fields(loan), verify=False)
-            fields = extractor.extract(loan)
-            pipe = engine.decide(loan, fields)
-            failed = [h for h in pipe.trace if not h.passed]
-            silent = (pipe.outcome != "REFER" and pipe.qualifying_income is not None
-                      and gold.qualifying_income is not None
-                      and abs(pipe.qualifying_income - gold.qualifying_income) > 1.0)
-            rows.append({
-                "loan_id": loan.loan_id, **loan.demographics,
-                "doc_quality": loan.pages[0].quality, "layout": loan.pages[0].layout,
-                "gold_outcome": gold.outcome, "pipe_outcome": pipe.outcome,
-                "gold_income": gold.qualifying_income, "pipe_income": pipe.qualifying_income,
-                "gold_dti": gold.dti, "pipe_dti": pipe.dti,
-                "refer_reason": failed[0].rule_id if pipe.outcome == "REFER" and failed else "",
-                "silent_error": int(silent),
-            })
-            audit.write(json.dumps({
-                "loan_id": loan.loan_id, "extractor": extractor.name,
-                "fields": {k: {"value": e.value, "note": e.note,
-                               "provenance": asdict(e.provenance) if e.provenance else None}
-                           for k, e in fields.items()},
-                "decision": pipe.outcome, "income": pipe.qualifying_income, "dti": pipe.dti,
-                "trace": [asdict(h) for h in pipe.trace],
-            }) + "\n")
-
-    with (out / "decisions.csv").open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
-
+    rows, audits = [], []
+    for loan in loans:
+        gold = engine.decide(loan, truth_fields(loan), verify=False)
+        fields = extractor.extract(loan)
+        pipe = engine.decide(loan, fields)
+        failed = [h for h in pipe.trace if not h.passed]
+        silent = (pipe.outcome != "REFER" and pipe.qualifying_income is not None
+                  and gold.qualifying_income is not None
+                  and abs(pipe.qualifying_income - gold.qualifying_income) > 1.0)
+        rows.append({
+            "loan_id": loan.loan_id, **loan.demographics,
+            "doc_quality": loan.pages[0].quality, "layout": loan.pages[0].layout,
+            "gold_outcome": gold.outcome, "pipe_outcome": pipe.outcome,
+            "gold_income": gold.qualifying_income, "pipe_income": pipe.qualifying_income,
+            "gold_dti": gold.dti, "pipe_dti": pipe.dti,
+            "refer_reason": failed[0].rule_id if pipe.outcome == "REFER" and failed else "",
+            "silent_error": int(silent),
+        })
+        audits.append({
+            "loan_id": loan.loan_id, "extractor": extractor.name,
+            "fields": {k: {"value": e.value, "note": e.note,
+                           "provenance": asdict(e.provenance) if e.provenance else None}
+                       for k, e in fields.items()},
+            "decision": pipe.outcome, "income": pipe.qualifying_income, "dti": pipe.dti,
+            "trace": [asdict(h) for h in pipe.trace],
+            "gold": {"decision": gold.outcome, "income": gold.qualifying_income, "dti": gold.dti,
+                     "trace": [asdict(h) for h in gold.trace]},
+        })
     report = evaluate(rows, ATTRS, POLICY)
     report["meta"] = {"n": n, "seed": seed, "extractor": extractor.name, "label_check": label_check,
                       "built": datetime.now().isoformat(timespec="seconds")}
     report["drivers_by_group"] = {"|".join(k): v for k, v in drivers(rows, "group").items()}
+    return loans, rows, audits, report
+
+
+def run(n: int, seed: int, extractor_name: str, out: Path, label_check: bool = True) -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    _, rows, audits, report = execute(n, seed, extractor_name, label_check)
+    with (out / "audit.jsonl").open("w", encoding="utf-8") as f:
+        f.writelines(json.dumps(a) + "\n" for a in audits)
+    with (out / "decisions.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
     (out / "metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     (out / "fairness_report.md").write_text(render_md(report, rows), encoding="utf-8")
     return report
@@ -111,7 +117,15 @@ def main(argv=None) -> int:
     r.add_argument("--extractor", choices=["regex", "llm_sim"], default="llm_sim")
     r.add_argument("--out", type=Path, default=Path("out"))
     r.add_argument("--no-label-check", action="store_true", help="disable PROV-002 (baseline comparison)")
+    w = sub.add_parser("site", help="build the static release-gate dashboard (GitHub Pages)")
+    w.add_argument("--n", type=int, default=3000)
+    w.add_argument("--seed", type=int, default=7)
+    w.add_argument("--out", type=Path, default=Path("site"))
     a = ap.parse_args(argv)
+    if a.cmd == "site":
+        from .site import build_site
+        print(json.dumps(build_site(a.out, a.n, a.seed), indent=1), f"-> {a.out / 'index.html'}")
+        return 0
     rep = run(a.n, a.seed, a.extractor, a.out, label_check=not a.no_label_check)
     print(f"gate={'PASS' if rep['passed'] else 'FAIL'} failures={len(rep['gate_failures'])} -> {a.out / 'fairness_report.md'}")
     return 0 if rep["passed"] else 1

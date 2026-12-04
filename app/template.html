@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SGFairLending - Rules x Fair-Lending Release Gate</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6eb; --accent:#2f4fa8;
+          --ok:#127a46; --ok-bg:#e6f4ec; --bad:#b42318; --bad-bg:#fdecea; --warn:#8a5a00; --warn-bg:#fdf3dc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:16px 24px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; } .sub { color:var(--muted); font-size:12px; }
+  main { max-width:1320px; margin:0 auto; padding:16px 24px 60px; }
+  h2 { font-size:15px; margin:26px 0 10px; } h3 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:16px 0 6px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); }
+  th, td { padding:6px 9px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums; font-size:13px; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; background:#f2f4f7; }
+  th:first-child, td:first-child, .l { text-align:left; }
+  tr.sel td { background:#eef2fb; } tr.click { cursor:pointer; } tr.click:hover td { background:#f5f7fb; }
+  .chip { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:10px; background:#eef0f4; }
+  .PASS, .ELIGIBLE, .ok { background:var(--ok-bg); color:var(--ok); }
+  .FAIL, .INELIGIBLE, .bad { background:var(--bad-bg); color:var(--bad); }
+  .REFER, .warn { background:var(--warn-bg); color:var(--warn); }
+  .hot { color:var(--bad); font-weight:600; }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .tabs button { font:inherit; border:1px solid var(--line); background:var(--panel); border-radius:18px; padding:5px 14px; cursor:pointer; }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .kpis { display:flex; gap:26px; flex-wrap:wrap; }
+  .kpi b { display:block; font-size:20px; font-variant-numeric:tabular-nums; } .kpi span { color:var(--muted); font-size:12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .air { display:grid; grid-template-columns:90px 1fr; gap:4px 10px; align-items:center; font-size:12px; }
+  .bar { position:relative; height:12px; background:#eef0f4; border-radius:3px; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
+  .bar .line { position:absolute; top:-3px; bottom:-3px; border-left:2px dashed var(--bad); }
+  .bar span { position:absolute; right:4px; top:-2px; font-size:11px; }
+  .legend { font-size:12px; display:flex; gap:14px; margin-bottom:8px; color:var(--muted); }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  .explorer { display:grid; grid-template-columns:300px 1fr 400px; gap:12px; }
+  .list { max-height:640px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .li { padding:7px 10px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
+  .li:hover { background:#f0f3fa; } .li.sel { background:#eaf0fb; box-shadow:inset 3px 0 0 var(--accent); }
+  .li small { display:block; color:var(--muted); }
+  select { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+  pre { font:12.5px/1.5 ui-monospace,Consolas,monospace; white-space:pre-wrap; margin:0; background:#fafbfc; border:1px solid var(--line); border-radius:6px; padding:10px; }
+  mark { background:#ffe58a; } mark.badm { background:#ffc9c2; }
+  .muted { color:var(--muted); font-size:12px; }
+  .note { font-size:12px; color:var(--muted); margin-top:6px; }
+  @media (max-width: 1100px) { .explorer, .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>SGFairLending &middot; Selling Guide rules &times; fair-lending release gate</h1>
+  <div class="sub">The LLM proposes values with citations; a deterministic rule engine decides; decisions are compared by subgroup with decisions the same rules make on true values (gold). Synthetic loans; rule parameters are illustrative, not the actual Guide. <span id="built"></span></div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main>
+  <h2>Three pipelines compared</h2>
+  <div class="card" style="padding:0;overflow:auto"><table id="cmp"></table></div>
+  <div class="note">AIR drop = disparity the pipeline adds beyond what applicant profiles already produce (gold AIR minus pipeline AIR). Silent error = passed every check yet income differs from gold.</div>
+
+  <h2 id="selTitle"></h2>
+  <div class="card"><div class="kpis" id="kpis"></div></div>
+
+  <div class="grid2" style="margin-top:14px">
+    <div class="card"><h3 style="margin-top:0">Adverse impact ratio by subgroup</h3>
+      <div class="legend"><span><i style="background:#98a2b3"></i>gold (rules on true values)</span><span><i style="background:#2f4fa8"></i>pipeline</span><span><i style="border-left:2px dashed #b42318;width:0;height:10px"></i>gold AIR - 0.05 (gate)</span></div>
+      <div class="air" id="air"></div></div>
+    <div class="card"><h3 style="margin-top:0">Gate failures</h3><div id="fails"></div>
+      <h3>Where referrals and silent errors come from (group | doc quality | layout)</h3><div id="drivers" style="max-height:260px;overflow:auto"></div></div>
+  </div>
+
+  <h2>By subgroup</h2>
+  <div id="attrs"></div>
+
+  <h2>Loan explorer <span class="muted" id="sampleNote"></span></h2>
+  <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+    <select id="fLoan">
+      <option value="disagree">Pipeline differs from gold (selected pipeline)</option>
+      <option value="silent">Silent income error (selected pipeline)</option>
+      <option value="prov2">Caught by PROV-002 label check</option>
+      <option value="wrongful">Wrongful denial (gold ELIGIBLE, pipeline INELIGIBLE)</option>
+      <option value="all">All sampled loans</option>
+    </select>
+    <select id="fGroup"><option value="">All groups</option></select>
+    <span class="muted" id="loanCount" style="align-self:center"></span>
+  </div>
+  <div class="explorer">
+    <div class="list" id="loanList"></div>
+    <div class="card" id="loanDetail"><span class="muted">Select a loan.</span></div>
+    <div class="card" id="loanDoc"><span class="muted">Select an extracted field to see its source span.</span></div>
+  </div>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = x => (x * 100).toFixed(1) + "%";
+const money = x => x == null ? "-" : "$" + Number(x).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const CFG = Object.fromEntries(D.configs.map(c => [c.key, c]));
+let cur = "prov12", loanSel = null, fieldSel = null;
+
+$("built").textContent = `n=${D.n}, seed=${D.seed}, built ${D.built}.`;
+$("tabs").innerHTML = D.configs.map(c => `<button data-k="${c.key}">${esc(c.label)}</button>`).join("");
+$("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { cur = b.dataset.k; renderAll(); });
+
+function renderCmp() {
+  const cols = [["Gate", o => `<span class="chip ${o.passed ? "PASS" : "FAIL"}">${o.passed ? "PASS" : "FAIL"}</span> ${o.gate_failures ? o.gate_failures + " failures" : ""}`],
+    ["Agreement with gold", o => pct(o.agreement)], ["Refer (manual review)", o => pct(o.refer_rate)],
+    ["Silent income error", o => pct(o.silent_error_rate)], ["Wrongful denial", o => pct(o.wrongful_denial_rate)],
+    ["Max AIR drop", o => `<span class="${o.max_air_drop > D.configs[0].report.policy.max_air_drop ? "hot" : ""}">${o.max_air_drop >= 0 ? "+" : ""}${o.max_air_drop.toFixed(3)}</span>`]];
+  $("cmp").innerHTML = `<tr><th>Pipeline</th>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr>` +
+    D.configs.map(c => `<tr class="click ${c.key === cur ? "sel" : ""}" data-k="${c.key}"><td><b>${esc(c.label)}</b></td>${cols.map(k => `<td>${k[1](c.overall)}</td>`).join("")}</tr>`).join("");
+  $("cmp").querySelectorAll("tr[data-k]").forEach(tr => tr.onclick = () => { cur = tr.dataset.k; renderAll(); });
+}
+
+function renderSel() {
+  const c = CFG[cur], o = c.overall, r = c.report;
+  $("tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === cur));
+  $("selTitle").textContent = c.label;
+  $("kpis").innerHTML = [[o.passed ? "PASS" : "FAIL", "release gate"], [pct(o.agreement), "agreement with gold"],
+    [pct(o.refer_rate), "sent to manual review"], [pct(o.silent_error_rate), "silent income errors"],
+    [pct(o.wrongful_denial_rate), "wrongful denials"]]
+    .map(([b, s]) => `<div class="kpi"><b class="${b === "FAIL" ? "hot" : ""}">${b}</b><span>${s}</span></div>`).join("");
+  const lim = r.policy.max_air_drop;
+  $("air").innerHTML = ["group", "geo", "income_band"].map(a => {
+    const g = r.attributes[a].groups;
+    return `<div style="grid-column:1/-1;margin-top:6px"><b>${esc(a)}</b></div>` + Object.entries(g).map(([k, v]) =>
+      `<div>${esc(k)} <span class="muted">n=${v.n}</span></div><div>
+        <div class="bar"><i style="width:${v.air_gold * 100}%;background:#98a2b3"></i><span>${v.air_gold.toFixed(3)}</span></div>
+        <div class="bar" style="margin-top:2px"><i style="width:${v.air_pipeline * 100}%;background:#2f4fa8"></i>
+          <div class="line" style="left:${Math.max(0, v.air_gold - lim) * 100}%"></div>
+          <span class="${v.air_drop > lim ? "hot" : ""}">${v.air_pipeline.toFixed(3)}</span></div></div>`).join("");
+  }).join("");
+  $("fails").innerHTML = r.gate_failures.length
+    ? r.gate_failures.map(f => `<div><span class="chip FAIL">FAIL</span> <code>${esc(f.attribute)}=${esc(f.group)}</code> ${esc(f.check)} <span class="muted">(${esc(f.metric)} = ${f.value})</span></div>`).join("")
+    : `<span class="chip PASS">No failures</span>`;
+  $("drivers").innerHTML = `<table><tr><th>Stratum</th><th>n</th><th>Provenance refer</th><th>Silent error</th></tr>` +
+    Object.entries(r.drivers_by_group).map(([k, v]) => `<tr><td>${esc(k.replaceAll("|", " · "))}</td><td>${v.n}</td>
+      <td>${pct(v.prov_refer_rate)}</td><td class="${v.silent_error_rate > 0.02 ? "hot" : ""}">${pct(v.silent_error_rate)}</td></tr>`).join("") + "</table>";
+  $("attrs").innerHTML = Object.entries(r.attributes).map(([a, blk]) => `<h3>${esc(a)} <span style="text-transform:none">(reference: ${esc(blk.reference_group)})</span></h3>
+    <div class="card" style="padding:0;overflow:auto"><table><tr><th>Group</th><th>n</th><th>Gold eligible</th><th>Pipeline eligible (95% CI)</th>
+    <th>AIR gold</th><th>AIR pipeline</th><th>AIR drop</th><th>Refer</th><th>p (refer vs ref)</th><th>Agreement</th><th>Wrongful denial</th><th>Silent error</th></tr>` +
+    Object.entries(blk.groups).map(([g, v]) => `<tr><td><b>${esc(g)}</b></td><td>${v.n}</td><td>${pct(v.gold_eligible_rate)}</td>
+      <td>${pct(v.pipe_eligible_rate)} <span class="muted">(${pct(v.pipe_eligible_ci95[0])}-${pct(v.pipe_eligible_ci95[1])})</span></td>
+      <td>${v.air_gold.toFixed(3)}</td><td>${v.air_pipeline.toFixed(3)}</td><td class="${v.air_drop > lim ? "hot" : ""}">${v.air_drop >= 0 ? "+" : ""}${v.air_drop.toFixed(3)}</td>
+      <td>${pct(v.refer_rate)}</td><td>${v.refer_p_vs_ref.toPrecision(2)}</td><td class="${v.agreement < r.policy.min_agreement ? "hot" : ""}">${pct(v.agreement)}</td>
+      <td>${pct(v.wrongful_denial_rate)}</td><td>${pct(v.silent_income_error_rate)}</td></tr>`).join("") + "</table></div>").join("");
+}
+
+[...new Set(D.loans.map(l => l.group))].sort().forEach(g => $("fGroup").insertAdjacentHTML("beforeend", `<option>${esc(g)}</option>`));
+$("sampleNote").textContent = `(${D.sample.loans} loans: all ${D.sample.disagreements} that differ from gold in any pipeline, plus a random sample that agree)`;
+
+function renderLoans() {
+  const f = $("fLoan").value, g = $("fGroup").value;
+  const keep = l => {
+    const r = l.runs[cur];
+    return {disagree: r.decision !== l.gold.decision, silent: !!r.silent_error,
+            prov2: r.trace.some(h => h.rule_id === "PROV-002" && !h.passed),
+            wrongful: l.gold.decision === "ELIGIBLE" && r.decision === "INELIGIBLE", all: true}[f];
+  };
+  const list = D.loans.filter(l => (!g || l.group === g) && keep(l));
+  $("loanCount").textContent = `${list.length} loan(s)`;
+  $("loanList").innerHTML = list.map(l => `<div class="li ${loanSel === l.loan_id ? "sel" : ""}" data-id="${l.loan_id}">
+      <b>${l.loan_id}</b> <span class="chip ${l.gold.decision}">${l.gold.decision}</span> &rarr; <span class="chip ${l.runs[cur].decision}">${l.runs[cur].decision}</span>
+      <small>group ${esc(l.group)} · ${esc(l.geo)} · ${esc(l.pages[0].quality)} · layout ${esc(l.pages[0].layout)}</small></div>`).join("")
+    || `<div class="li muted">No loans match.</div>`;
+  $("loanList").querySelectorAll(".li[data-id]").forEach(el => el.onclick = () => { loanSel = el.dataset.id; fieldSel = null; renderLoans(); renderLoan(); });
+}
+
+function traceTable(trace) {
+  return `<table><tr><th>Rule</th><th class="l">Result</th><th class="l">Detail</th></tr>` + trace.map(h =>
+    `<tr><td><b>${esc(h.rule_id)}</b><div class="muted">${esc(h.citation)}</div></td><td class="l"><span class="chip ${h.passed ? "PASS" : "FAIL"}">${h.passed ? "pass" : "fail"}</span></td>
+     <td class="l">${esc(h.detail)}</td></tr>`).join("") + "</table>";
+}
+
+function renderLoan() {
+  const l = D.loans.find(x => x.loan_id === loanSel);
+  if (!l) return;
+  const r = l.runs[cur];
+  const rows = Object.entries(r.fields).map(([k, f]) => {
+    const t = l.truth[k], wrong = f.value != null && String(f.value) !== String(t) && Number(f.value) !== Number(t);
+    return `<tr class="click ${fieldSel === k ? "sel" : ""}" data-f="${k}"><td>${esc(k)}</td><td class="${wrong ? "hot" : ""}">${esc(f.value ?? "-")}</td>
+      <td>${esc(t)}</td><td class="l">${f.provenance ? `<span class="chip ok">cited</span>` : `<span class="chip bad">no citation</span>`} <span class="muted">${esc(f.note)}</span></td></tr>`;
+  }).join("");
+  $("loanDetail").innerHTML = `<div><b>${l.loan_id}</b> <span class="muted">group ${esc(l.group)} · ${esc(l.geo)} · ${esc(l.income_band)} income · applied ${esc(l.application_date)}</span></div>
+    <div class="muted" style="margin:4px 0 8px">Obligations ${money(l.monthly_obligations)}/mo · credit score ${l.credit_score} · reserves ${l.reserves_months} months</div>
+    <table><tr><th></th><th>Decision</th><th>Qualifying income</th><th>DTI</th></tr>
+      <tr><td><b>Gold</b> <span class="muted">rules on true values</span></td><td><span class="chip ${l.gold.decision}">${l.gold.decision}</span></td><td>${money(l.gold.income)}</td><td>${l.gold.dti ?? "-"}</td></tr>
+      <tr><td><b>Pipeline</b> <span class="muted">${esc(CFG[cur].label)}</span></td><td><span class="chip ${r.decision}">${r.decision}</span></td><td class="${r.silent_error ? "hot" : ""}">${money(r.income)}</td><td>${r.dti ?? "-"}</td></tr></table>
+    <h3>Rule trace (pipeline)</h3>${traceTable(r.trace)}
+    <h3>Extracted fields <span style="text-transform:none">(click to see source)</span></h3>
+    <table><tr><th>Field</th><th>Extracted</th><th>True value</th><th class="l">Citation</th></tr>${rows}</table>`;
+  $("loanDetail").querySelectorAll("tr[data-f]").forEach(tr => tr.onclick = () => { fieldSel = tr.dataset.f; renderLoan(); });
+  renderDoc(l, r);
+}
+
+function renderDoc(l, r) {
+  if (!fieldSel) { $("loanDoc").innerHTML = `<span class="muted">Select an extracted field to see its source span.</span>`; return; }
+  const f = r.fields[fieldSel], p = f.provenance;
+  const page = p ? l.pages.find(x => x.doc_id === p.doc_id) : l.pages.find(x => x.doc_type === (fieldSel.startsWith("var_prior") ? "voe" : "paystub"));
+  const t = page.text;
+  const wrong = String(f.value) !== String(l.truth[fieldSel]) && Number(f.value) !== Number(l.truth[fieldSel]);
+  const body = p ? esc(t.slice(0, p.start)) + `<mark class="${wrong ? "badm" : ""}">${esc(t.slice(p.start, p.end))}</mark>` + esc(t.slice(p.end)) : esc(t);
+  $("loanDoc").innerHTML = `<div><b>${esc(fieldSel)}</b> = <code>${esc(f.value)}</code> ${wrong ? `<span class="chip FAIL">differs from true value ${esc(l.truth[fieldSel])}</span>` : ""}</div>
+    <div class="muted" style="margin:4px 0">${esc(page.doc_id)} · ${esc(page.doc_type)} · page ${page.page} · ${esc(page.quality)} · layout ${esc(page.layout)}${p ? ` · chars ${p.start}-${p.end}` : " · no citation returned"}</div>
+    <pre>${body}</pre>
+    ${p && wrong ? `<div class="note">The cited line exists on the page but belongs to another field or holds a different number. PROV-001 checks the quote; PROV-002 checks the label.</div>` : ""}`;
+}
+
+$("fLoan").onchange = renderLoans; $("fGroup").onchange = renderLoans;
+function renderAll() { renderCmp(); renderSel(); renderLoans(); renderLoan(); }
+renderAll();
+</script>
+</body>
+</html>

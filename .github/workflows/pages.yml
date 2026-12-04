@@ -22,9 +22,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Test SGFairLending
+        run: pip install pytest && python -m pytest -q
+      - name: Build SGFairLending release-gate dashboard (synthetic loans)
+        run: python -m sgfl site --out _site/sgfairlending
       - name: Test FraudLens
         working-directory: FraudLens
-        run: pip install pytest && python -m pytest -q
+        run: python -m pytest -q
       - name: Build FraudLens app (synthetic data, truth labels excluded)
         working-directory: FraudLens
         run: python -m fraudlens build --out ../_site/fraudlens

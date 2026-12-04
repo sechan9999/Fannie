@@ -2,6 +2,8 @@
 
 > 이 저장소의 프로젝트: **SGFairLending** (이 문서, 예측 노트 1번 × 5번) · **[FraudLens](FraudLens/README.md)** (2번 × 3번: 출처 추적형 서류 처리 × 포트폴리오 사기 탐지, 조사관 앱 포함) · **[AIDisclosure](AIDisclosure/README.md)** (4번 × 6번: 대출 기관 AI 공개 검토 × GenAI 감사 기록 계층, 검토자 앱 포함)
 
+**라이브 데모:** https://sechan9999.github.io/Fannie/sgfairlending/ (세 파이프라인 비교 릴리스 게이트 + 대출별 규칙 추적·출처 구간 탐색기, 로컬 생성: `python -m sgfl site --out site`)
+
 예측 노트 1번(Selling Guide를 실행 가능한 규칙으로)과 5번(공정 대출 평가 체계)을 하나로 묶은 시제품.
 
 > LLM은 서류를 읽고 값을 **제안**한다. 규칙 엔진이 적격 여부를 **판정**한다. 추출 값마다 원본 쪽·위치가 붙는다. 배포 전에 하위집단별 차이를 검사하고, 기준을 넘으면 배포를 막는다.

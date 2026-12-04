@@ -5,3 +5,4 @@ out/
 decisions.json
 AIDisclosure/data*/
 .cache/
+site/

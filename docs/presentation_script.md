@@ -1,6 +1,6 @@
 # Presentation script — Mortgage GenAI prototypes (ideas 1–7)
 
-Deck: https://claude.ai/artifact/QfzjPuL4JrK6s47xaWaeUW · 14 slides · about 15 minutes
+Deck: https://claude.ai/artifact/QfzjPuL4JrK6s47xaWaeUW · 15 slides · about 16 minutes
 Each slide has an English script (as presented) and a Korean version (for rehearsal). Times are targets.
 
 ---
@@ -61,7 +61,25 @@ The gate checks four things per subgroup: AI-added disparity over 0.05, wrongful
 
 ---
 
-## 6. Ideas 1 + 5 results — A stricter label check removes silent errors but adds referrals (1:20)
+## 6. Ideas 1 + 5 data — 3,000 synthetic loans, with group differences built in (1:00)
+
+**EN**
+Before the results, a quick look at the data. The generator makes 3,000 loan files with seed 7. Each file has two pages, a paystub and a verification of employment, so 6,000 pages in all, across 400 employers.
+
+The borrowers look ordinary: median base salary about $68,000, credit scores between 620 and 800, and a median debt-to-income ratio of about 0.35 on true values. Two kinds of exception are planted on purpose: 230 paystubs older than 30 days and 385 borrowers with under two years on the job. Those are why 19.3% of loans are referred even with perfect extraction.
+
+The table is the important part. The groups differ on purpose. Group B has twice the share of variable pay and more layout-B paystubs, which are the ones an extractor confuses most. Group C is mostly rural, so it has the most scanned documents. If extraction errors follow document type, they will land unevenly by group, and that is exactly what the gate is built to catch. Full per-variable summaries are in the README.
+
+**KO**
+결과를 보기 전에 데이터를 잠깐 보겠습니다. 생성기는 seed 7로 대출 파일 3,000건을 만듭니다. 건마다 급여명세와 재직증명 두 쪽이라 모두 6,000쪽이고, 고용주는 400곳입니다.
+
+차주는 평범합니다. 기본 연봉 중앙값은 약 6만 8천 달러, 신용점수는 620–800, 실제 값 기준 DTI 중앙값은 약 0.35입니다. 예외 두 가지를 일부러 넣었습니다. 30일 넘게 지난 급여명세 230건과 재직 2년 미만 385건입니다. 그래서 추출이 완벽해도 19.3%는 사람 검토로 갑니다.
+
+중요한 건 표입니다. 집단은 일부러 다르게 만들었습니다. B는 변동급여 비율이 두 배이고, 추출기가 가장 많이 헷갈리는 B 양식 급여명세도 많습니다. C는 대부분 농촌이라 스캔 서류가 가장 많습니다. 추출 오류가 서류 유형을 따라 생기면 집단별로 고르지 않게 떨어지고, 게이트는 바로 그걸 잡도록 만들었습니다. 변수별 전체 요약은 README에 있습니다.
+
+---
+
+## 7. Ideas 1 + 5 results — A stricter label check removes silent errors but adds referrals (1:20)
 
 **EN**
 Here are three pipelines on 3,000 synthetic loans. The reference reader reads every value correctly, so it matches gold and passes. Note that even here 19.3% are referred — stale paystubs, short employment — that’s the rules working.
@@ -73,7 +91,7 @@ The LLM pipeline with only the quote check agrees 93.6% of the time, but 2.2% of
 
 ---
 
-## 7. Idea 2 — Every extracted value carries an evidence status (1:00)
+## 8. Idea 2 — Every extracted value carries an evidence status (1:00)
 
 **EN**
 Idea two moves to FraudLens: provenance-tracked document processing. Every value gets one of four statuses. Confirmed: quote, label and value match the source. Estimated: a value with no citation, so an investigator must check it. Unsupported: the source says something else, so it’s excluded from detection. Human-verified: an investigator looked and left a note.
@@ -85,7 +103,7 @@ Across 1,588 loans from 12 lenders, 2.2% of values are unsupported — 8.5% on s
 
 ---
 
-## 8. Idea 3 — Fraud rings that no single lender can see (1:10)
+## 9. Idea 3 — Fraud rings that no single lender can see (1:10)
 
 **EN**
 Idea three: portfolio-level fraud detection. Four detectors look across lenders — a shared unregistered employer phone, several “primary” homes in one year, appraisals far above the AVM, identical paystubs across borrowers. In the top ten cases, precision is 90%; the top thirty find 92% of the thirteen planted rings. A review threshold cuts investigator workload by 42%, and no real fraud case was sent to monitoring.
@@ -97,7 +115,7 @@ The agent ranks and drafts, but only an investigator confirms fraud, and that bu
 
 ---
 
-## 9. Idea 4 — Checking quotes trades review time for zero missed risk (1:00)
+## 10. Idea 4 — Checking quotes trades review time for zero missed risk (1:00)
 
 **EN**
 Idea four: a review assistant for lenders’ AI-use disclosures, against eight criteria from inventory to incident handling. The table is the honest trade-off. With quote checking off, agreement with truth looks better — 91.7% — but three risky findings slip through as PASS, where the model turned a vague answer into a confident sentence. With it on, missed risk is zero out of 29, and 67 findings go to a person instead of 22.
@@ -109,7 +127,7 @@ The server also enforces the rules of determination: no “satisfactory” while
 
 ---
 
-## 10. Idea 6 — Six of seven determinations rebuild from the log alone (1:00)
+## 11. Idea 6 — Six of seven determinations rebuild from the log alone (1:00)
 
 **EN**
 Idea six is the audit record layer under that review desk. Every model call — prompt, output, model version — every rule evaluation, every override and determination is hash-chained to the one before. Reconstructable means: re-read the retained documents and prompts, replay the rules, re-apply the overrides, and get the same hashes. Six of seven determinations pass that test, across 117 events with no break.
@@ -121,7 +139,7 @@ The one that fails is the interesting one. That lender was reviewed with a vendo
 
 ---
 
-## 11. Idea 7 — A higher average can still fail the swap gate (1:10)
+## 12. Idea 7 — A higher average can still fail the swap gate (1:10)
 
 **EN**
 Idea seven: can we swap the model today? The pipeline knows a model only as one function, so swapping is a config change, and the decision comes from a gate on 240 golden questions. “Frontier-new” passes: 98.3% against the incumbent’s 91.3%, fewer hallucinations, statistically significant. “Fast-small” fails almost everything.
@@ -133,7 +151,7 @@ The one to remember is “regressed”. It beats the incumbent by 3.8 points on 
 
 ---
 
-## 12. What the four demos show together (0:50)
+## 13. What the four demos show together (0:50)
 
 **EN**
 If you remember one slide, make it this one. Stricter checks don’t make risk disappear; they move it to people. Referrals went from 25 to 29% in SGFairLending. Findings routed to a person went from 22 to 67 in the disclosure desk. So the gate has to measure people’s workload too — and FraudLens shows one way to give some of it back: a review threshold with monitoring cut workload by 42% without losing a fraud case.
@@ -143,7 +161,7 @@ If you remember one slide, make it this one. Stricter checks don’t make risk d
 
 ---
 
-## 13. What these prototypes do not prove yet (0:50)
+## 14. What these prototypes do not prove yet (0:50)
 
 **EN**
 To be clear about the limits: all data, lenders and models are synthetic; the LLMs are simulators of known failure modes; the rule thresholds and AI criteria are illustrative, not Guide text; and the gate thresholds are starting values to agree with compliance.
@@ -155,7 +173,7 @@ The next steps follow directly. Encode one real Selling Guide chapter with citat
 
 ---
 
-## 14. Try the demos (0:30)
+## 15. Try the demos (0:30)
 
 **EN**
 All four run in the browser, with no sign-in, at sechan9999.github.io/Fannie. Decisions you make stay in your own browser, and you can export or reset them. The code, tests and README in English and Korean are on GitHub. Thank you — I’m happy to take questions, or open any of the demos live.

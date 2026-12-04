@@ -125,6 +125,8 @@ python -m pytest -q
 
 ## Synthetic data (n=3,000, seed=7)
 
+Slides: [data summary slide (slide 6)](https://claude.ai/artifact/QfzjPuL4JrK6s47xaWaeUW#slide-6) · [download PPTX](docs/mortgage_genai_ideas_1-7.pptx) · [presentation script](docs/presentation_script.md)
+
 With the `python -m sgfl run` defaults the generator makes **3,000 loan files**. Each has two pages (one paystub and one verification of employment), so **6,000 pages** in all. There are 400 employers (`Employer001`–`Employer400`), and application dates run from 2026-11-01 to 11-30. The figures below are counted directly from `generate(3000, 7)` in `sgfl/synth.py`.
 
 **Categorical variables**

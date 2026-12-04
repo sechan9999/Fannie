@@ -127,6 +127,8 @@ python -m pytest -q
 
 ## 합성 데이터 (n=3,000, seed=7)
 
+발표 자료: [데이터 요약 슬라이드 (6번)](https://claude.ai/artifact/QfzjPuL4JrK6s47xaWaeUW#slide-6) · [PPTX 다운로드](docs/mortgage_genai_ideas_1-7.pptx) · [발표 대본](docs/presentation_script.md)
+
 `python -m sgfl run` 기본값으로 대출 파일 **3,000건**을 만든다. 건마다 서류 2쪽(급여명세 1쪽 + 재직증명(VOE) 1쪽)이라 **총 6,000쪽**이다. 고용주는 400곳(`Employer001`–`Employer400`), 신청일은 2026-11-01–11-30. 아래 수치는 `sgfl/synth.py`의 `generate(3000, 7)` 결과를 직접 집계한 값이다.
 
 **범주형 변수**

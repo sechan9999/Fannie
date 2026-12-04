@@ -16,6 +16,32 @@
 | 6 | GenAI 감사 기록 계층 | [AIDisclosure](AIDisclosure/README.md) (4 × 6) | [https://sechan9999.github.io/Fannie/aidisclosure/](https://sechan9999.github.io/Fannie/aidisclosure/) |
 | 7 | 모델 교체 가능한 설계 × 빠른 평가기 | [ModelSwap](ModelSwap/README.md) (7) | [https://sechan9999.github.io/Fannie/modelswap/](https://sechan9999.github.io/Fannie/modelswap/) |
 
+### GitHub Pages 사이트 구성
+
+`main`에 푸시하면 `.github/workflows/pages.yml`이 앱 4개의 테스트를 돌리고 각 앱을 `_site/<앱>/`에 빌드한 뒤, `pages/finalize.py`로 사이트를 마무리해 배포한다.
+
+| 파일 | 역할 |
+|---|---|
+| `pages/index.html` | 랜딩: 공통 흐름도, 앱별 카드와 "Shows:" 한 줄 요약, README 링크. `__BUILT__` 자리에 빌드 시각과 커밋 해시가 들어간다 |
+| `pages/404.html` | 없는 주소에서 뜨는 페이지. 요청 경로, 홈과 데모 4개 링크. 아무 경로에서나 뜨므로 링크는 `/Fannie/...` 절대 경로 |
+| `pages/favicon.svg`, `pages/og.png` | 파비콘, 공유 미리보기 이미지(1200×630) |
+| `pages/finalize.py` | 위 파일을 `_site`로 복사하고, 랜딩 빌드 정보를 채우고, 페이지 5개의 `<head>`에 설명·canonical·파비콘·Open Graph·Twitter 카드를 넣는다. 페이지별 제목과 설명은 이 파일의 `PAGES`에서 관리 |
+
+- 서브페이지 4개는 맨 위에 공통 바(`← Mortgage GenAI prototypes` / 앱 이름 / Source)가 있다. 각 앱 템플릿에 들어 있어 로컬 빌드에서도 보인다.
+- 좁은 화면(FraudLens·AIDisclosure 900px 이하, SGFairLending 700px, ModelSwap 800px 이하)에서는 여러 단을 세로로 쌓고 넓은 표는 가로로 스크롤한다.
+- canonical과 공유 이미지 주소는 기본값이 `https://sechan9999.github.io/Fannie/`이다. 다른 주소로 배포할 때는 환경 변수 `SITE_URL`로 바꾼다.
+
+로컬에서 사이트 전체를 만들려면(저장소 루트에서 실행):
+
+```powershell
+python -m sgfl site --out _site/sgfairlending
+cd FraudLens; python -m fraudlens build --out ../_site/fraudlens; cd ..
+cd ModelSwap; python -m mswap eval --cache= --out ../_site/modelswap; cd ..
+cd AIDisclosure; python -m aidr --data $env:TEMP/aidr-data init; python -m aidr --data $env:TEMP/aidr-data export-static --out ../_site/aidisclosure; cd ..
+Move-Item _site/fraudlens/app.html _site/fraudlens/index.html; Remove-Item _site/fraudlens/truth.json
+python pages/finalize.py _site
+```
+
 ---
 
 **라이브 데모:** https://sechan9999.github.io/Fannie/sgfairlending/ (세 파이프라인 비교 릴리스 게이트 + 대출별 규칙 추적·출처 구간 탐색기, 로컬 생성: `python -m sgfl site --out site`)

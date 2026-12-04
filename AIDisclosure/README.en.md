@@ -8,7 +8,7 @@ A prototype combining forecast note idea 4 (lender AI disclosure review assistan
 
 **Live demo (serverless static version):** https://sechan9999.github.io/Fannie/aidisclosure/
 
-The static version embeds the audit record as of publication (events, retained prompts/outputs/documents, rule replay results) in the page, and a small in-browser module (`app/static-api.js`) answers the same `/api/*` requests as the local server. Overrides and determinations made by visitors extend the published hash chain and are stored only in that browser (localStorage); "Reset my events" clears them. Editing the stored record turns the audit chain BROKEN. Rule replay uses results computed by the Python rule engine at publication time. Build: `python -m aidr --data <dir> export-static --out <site>`.
+The static version embeds the audit record as of publication (events, retained prompts/outputs/documents, rule replay results) in the page, and a small in-browser module (`app/static-api.js`) answers the same `/api/*` requests as the local server. Overrides and determinations made by visitors extend the published hash chain and are stored only in that browser (localStorage); "Export my events" downloads them as JSON and "Reset my events" clears them. Editing the stored record turns the audit chain BROKEN. Rule replay uses results computed by the Python rule engine at publication time. Build: `python -m aidr --data <dir> export-static --out <site>`.
 
 ## Flow
 

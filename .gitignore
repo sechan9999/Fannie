@@ -6,3 +6,4 @@ decisions.json
 AIDisclosure/data*/
 .cache/
 site/
+_site/

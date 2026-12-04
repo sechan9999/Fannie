@@ -8,7 +8,7 @@
 
 **라이브 데모 (서버 없는 정적 버전):** https://sechan9999.github.io/Fannie/aidisclosure/
 
-정적 버전은 게시 시점의 감사 기록(이벤트, 보존된 프롬프트·출력·문서, 규칙 재실행 결과)을 페이지에 넣고, 브라우저 안의 작은 모듈(`app/static-api.js`)이 로컬 서버와 같은 `/api/*` 요청에 답한다. 방문자가 남기는 수정과 판정은 게시된 해시 체인을 이어 붙여 그 브라우저(localStorage)에만 저장되며, "Reset my events"로 지울 수 있다. 저장된 기록을 고치면 감사 체인이 BROKEN으로 바뀐다. 규칙 재실행은 Python 규칙 엔진으로 게시 시점에 한 결과를 쓴다. 빌드: `python -m aidr --data <dir> export-static --out <site>`.
+정적 버전은 게시 시점의 감사 기록(이벤트, 보존된 프롬프트·출력·문서, 규칙 재실행 결과)을 페이지에 넣고, 브라우저 안의 작은 모듈(`app/static-api.js`)이 로컬 서버와 같은 `/api/*` 요청에 답한다. 방문자가 남기는 수정과 판정은 게시된 해시 체인을 이어 붙여 그 브라우저(localStorage)에만 저장되며, "Export my events"로 JSON 파일로 내려받고 "Reset my events"로 지울 수 있다. 저장된 기록을 고치면 감사 체인이 BROKEN으로 바뀐다. 규칙 재실행은 Python 규칙 엔진으로 게시 시점에 한 결과를 쓴다. 빌드: `python -m aidr --data <dir> export-static --out <site>`.
 
 ## 흐름
 

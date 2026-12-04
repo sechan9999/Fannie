@@ -16,6 +16,32 @@ All apps run on synthetic data. On every push to `main`, `.github/workflows/page
 | 6 | GenAI audit record layer | [AIDisclosure](AIDisclosure/README.en.md) (4 × 6) | [https://sechan9999.github.io/Fannie/aidisclosure/](https://sechan9999.github.io/Fannie/aidisclosure/) |
 | 7 | Model-swappable design × fast evaluator | [ModelSwap](ModelSwap/README.en.md) (7) | [https://sechan9999.github.io/Fannie/modelswap/](https://sechan9999.github.io/Fannie/modelswap/) |
 
+### GitHub Pages site
+
+On every push to `main`, `.github/workflows/pages.yml` runs the tests of all four apps, builds each into `_site/<app>/`, and finishes the site with `pages/finalize.py` before deploying.
+
+| File | Role |
+|---|---|
+| `pages/index.html` | Landing: shared flow diagram, one card per app with a "Shows:" one-line takeaway, README links. `__BUILT__` is replaced with the build time and commit hash |
+| `pages/404.html` | Served for missing addresses. Shows the requested path and links to home and the four demos. Links are absolute (`/Fannie/...`) because it can be served at any path |
+| `pages/favicon.svg`, `pages/og.png` | Favicon and share preview image (1200×630) |
+| `pages/finalize.py` | Copies the files above into `_site`, stamps the landing build, and adds description, canonical, favicon, Open Graph and Twitter card tags to the `<head>` of all five pages. Per-page titles and descriptions live in its `PAGES` |
+
+- Each of the four demo pages has a shared top bar (`← Mortgage GenAI prototypes` / app name / Source). It is part of each app's template, so it also appears in local builds.
+- On narrow screens (FraudLens and AIDisclosure ≤ 900px, SGFairLending ≤ 700px, ModelSwap ≤ 800px) columns stack vertically and wide tables scroll horizontally.
+- Canonical and share-image URLs default to `https://sechan9999.github.io/Fannie/`; set the `SITE_URL` environment variable to deploy elsewhere.
+
+To build the whole site locally (from the repository root):
+
+```powershell
+python -m sgfl site --out _site/sgfairlending
+cd FraudLens; python -m fraudlens build --out ../_site/fraudlens; cd ..
+cd ModelSwap; python -m mswap eval --cache= --out ../_site/modelswap; cd ..
+cd AIDisclosure; python -m aidr --data $env:TEMP/aidr-data init; python -m aidr --data $env:TEMP/aidr-data export-static --out ../_site/aidisclosure; cd ..
+Move-Item _site/fraudlens/app.html _site/fraudlens/index.html; Remove-Item _site/fraudlens/truth.json
+python pages/finalize.py _site
+```
+
 ---
 
 **Live demo:** https://sechan9999.github.io/Fannie/sgfairlending/ (release gate comparing three pipelines, plus a per-loan explorer of rule traces and cited source spans; build locally with `python -m sgfl site --out site`)
